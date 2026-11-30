@@ -71,10 +71,19 @@ def match_cv_to_job(profile: CVProfile, requirements: JobRequirements) -> MatchR
 
     Returns:
         MatchResult with per-skill statuses and an overall score 0–100.
+        score is None when must_have_skills is empty (job requirements not extracted).
     """
     must_have = _match_requirements(requirements.must_have_skills, profile)
     nice_to_have = _match_requirements(requirements.nice_to_have_skills, profile)
     languages = _match_languages(requirements.required_languages, profile)
+    if not requirements.must_have_skills:
+        return MatchResult(
+            score=None,
+            note="not enough requirements extracted",
+            must_have=must_have,
+            nice_to_have=nice_to_have,
+            languages=languages,
+        )
     score = _compute_score(must_have, nice_to_have)
     return MatchResult(score=score, must_have=must_have, nice_to_have=nice_to_have, languages=languages)
 

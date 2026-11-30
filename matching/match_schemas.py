@@ -24,7 +24,11 @@ class LanguageResult(BaseModel):
 
 
 class MatchResult(BaseModel):
-    score: float = Field(description="Overall match score 0–100, based on skills only (languages excluded)")
+    score: float | None = Field(
+        description="Overall match score 0–100, based on skills only (languages excluded); "
+        "None when must_have_skills is empty (not enough requirements extracted)"
+    )
+    note: str | None = None
     must_have: list[SkillResult]
     nice_to_have: list[SkillResult]
     languages: list[LanguageResult]

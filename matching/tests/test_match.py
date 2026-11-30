@@ -193,16 +193,17 @@ class TestScoring:
         assert result.score == 100
         assert result.nice_to_have == []
 
-    def test_no_must_haves_scores_on_nice_to_haves(self):
+    def test_no_must_haves_score_is_none(self):
         profile = _profile([("Python", "Python")])
         result = match_cv_to_job(profile, _reqs([], nice=[["Python"]]))
-        assert result.score == 100
+        assert result.score is None
+        assert result.note == "not enough requirements extracted"
         assert result.must_have == []
 
-    def test_no_requirements_scores_0(self):
+    def test_no_requirements_score_is_none(self):
         profile = _profile([("Python", "Python")])
         result = match_cv_to_job(profile, _reqs([]))
-        assert result.score == 0
+        assert result.score is None
 
     def test_nice_to_haves_weighted_20_percent(self):
         # 1 must-have matched (score 1.0), 1 nice-to-have missing (score 0.0)

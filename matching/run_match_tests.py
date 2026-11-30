@@ -75,7 +75,7 @@ def main() -> None:
         row = f"{cv_name:<40}"
         for ad_name in ad_names:
             score = next(p["score"] for p in pairs if p["cv"] == cv_name and p["ad"] == ad_name)
-            row += f"{score:>8}"
+            row += f"{'-' if score is None else score:>8}"
         print(row)
 
 
