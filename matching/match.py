@@ -26,9 +26,13 @@ from matching.schemas import JobRequirements
 
 _MODEL_NAME = "all-MiniLM-L6-v2"
 
-# Cosine similarity thresholds — untuned placeholders until evaluation set (#22).
+# Cosine similarity thresholds.
+# PARTIAL_THRESHOLD set to 0.60 from 50-pair run: false partials (IaC~I2C 0.54,
+# Java~C++ 0.51, GitHub Copilot~Git 0.57) all below 0.6; true near-misses
+# (Azure OpenAI~Microsoft Azure 0.75, AWS SageMaker~Amazon Web Services 0.67)
+# all ≥ 0.6.  Still to be validated with #22.
 MATCH_THRESHOLD = 0.75
-PARTIAL_THRESHOLD = 0.50
+PARTIAL_THRESHOLD = 0.60
 
 # Short abbreviations → canonical names used by ESCO/job ads.
 # Applied to both CV skills and job alternatives before exact matching.
