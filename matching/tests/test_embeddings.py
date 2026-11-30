@@ -152,12 +152,13 @@ class TestCosSim:
 # Integration test — requires DATABASE_URL and migration 003 applied
 # ---------------------------------------------------------------------------
 
-@pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="DATABASE_URL not set")
 class TestDbIntegration:
     def test_roundtrip(self):
         """Embed a skill, verify it's stored in DB, re-embed and get same vector."""
-        import psycopg
-        from pgvector.psycopg import register_vector
+        if not os.environ.get("DATABASE_URL"):
+            pytest.skip("DATABASE_URL not set")
+        psycopg = pytest.importorskip("psycopg")
+        register_vector = pytest.importorskip("pgvector.psycopg").register_vector
 
         skill = f"__test_embed_{os.urandom(4).hex()}__"
         db_url = os.environ["DATABASE_URL"]

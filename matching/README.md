@@ -174,6 +174,7 @@ result = match_cv_to_job(profile, requirements)
 ```json
 {
   "score": 85,
+  "note": null,
   "must_have": [
     {"skill": ["Python"],              "status": "matched", "matched_by": "Python",  "score": 1.0},
     {"skill": ["Terraform", "Bicep"],  "status": "partial", "matched_by": "Ansible", "score": 0.61},
@@ -190,10 +191,15 @@ result = match_cv_to_job(profile, requirements)
 ```
 
 `score` is 0–100, based on skills only (languages are reported separately and do not affect the score).
+`score` is `null` (and `note` is `"not enough requirements extracted"`) when `must_have_skills` is empty — the job ad did not yield extractable tool/skill requirements (e.g. a role defined by experience rather than named technologies).
 
-Scoring: must-haves 80 %, nice-to-haves 20 %. If there are no nice-to-haves, score is based on must-haves alone. `matched` = 1 point, `partial` = 0.5, `missing` = 0.
+**Scoring:** must-haves 80 %, nice-to-haves 20 %. If there are no nice-to-haves, score is based on must-haves alone. `matched` = 1 point, `partial` = 0.5, `missing` = 0.
 
-Matching tries exact case-insensitive comparison first (CV label, then raw). Embeddings (`all-MiniLM-L6-v2`) are used only for skills that did not match exactly. A requirement is satisfied if **any** of its alternatives matches. Thresholds: `matched` ≥ 0.75, `partial` ≥ 0.50 — untuned until the evaluation set (#22) is ready.
+**Matching pipeline:**
+
+1. **Alias expansion** — both CV skills and job alternatives are normalised before exact matching: `aws` → `amazon web services`, `gcp` → `google cloud platform`, `azure` → `microsoft azure`, `k8s` → `kubernetes`, `js` → `javascript`, `ts` → `typescript`, `postgres` → `postgresql`. Trailing parenthetical qualifiers are also stripped (`"Amazon Web Services (S3, EC2)"` → `"Amazon Web Services"`).
+2. **Exact match** — case-insensitive, on CV label (preferred) then raw string.
+3. **Embedding match** — `all-MiniLM-L6-v2` cosine similarity for skills that didn't match exactly. A requirement is satisfied if **any** of its alternatives matches. Thresholds: `matched` ≥ 0.75, `partial` ≥ 0.60.
 
 ### Run the full matrix
 
@@ -204,3 +210,56 @@ python -m matching.run_match_tests
 ```
 
 Saves results to `matching/match_results.json` and prints a score table.
+
+### Score matrix (5 CVs × 10 ads)
+
+`-` = score is `null` (no must-have skills extracted from the ad).
+
+```
+CV                                   001_gr 002_gr 003_gr 004_gr 005_gr 006_gr 007_gr 008_le 009_le 010_te
+001_junior_developer_fi                10.0    0.0   40.0      -   13.0      -    0.0    0.0   40.0   27.0
+002_senior_data_scientist_en           20.0   20.0   45.0      -   53.0      -    7.0    0.0  100.0   53.0
+003_devops_engineer_en                 25.0   60.0   45.0      -   13.0      -   13.0    0.0   60.0   95.0
+004_fullstack_developer_mixed          10.0    0.0   40.0      -    0.0      -    0.0    0.0   60.0   53.0
+005_embedded_engineer_en               10.0    0.0   40.0      -   13.0      -    0.0    9.0   40.0   27.0
+```
+
+Ads 004 (Principal Engineer Platform) and 006 (Internal Communications trainee) have no must-have skill requirements — experience- and communication-based roles that the LLM correctly returns with `must_have_skills: []`.
+
+Notable results: DevOps CV scores 95 against the Senior Cloud DevOps ad (010) and 60 against Cloud Engineer AWS/Azure (002). Data Scientist CV scores 100 against the Data Science ad (009). Junior and embedded CVs score low across the board, as expected.
+
+### Threshold reasoning
+
+`PARTIAL_THRESHOLD` was raised from 0.50 to 0.60 based on the 50-pair run:
+
+| Pair | Similarity | Verdict |
+|------|-----------|---------|
+| IaC ~ I2C | 0.54 | false partial at 0.50 → correctly missing at 0.60 |
+| Java ~ C++ | 0.51 | false partial at 0.50 → correctly missing at 0.60 |
+| GitHub Copilot ~ Git | 0.57 | false partial at 0.50 → correctly missing at 0.60 |
+| AWS SageMaker ~ Amazon Web Services | 0.67 | true near-miss — partial at both thresholds |
+| Azure OpenAI ~ Microsoft Azure | 0.75 | true near-miss — matched at both thresholds |
+
+The threshold is still provisional and will be validated against the labelled evaluation set (#22).
+
+### Embedding cache (pgvector)
+
+Embeddings are cached in the `skill_embeddings` PostgreSQL table (requires migration 003 and the `pgvector` extension). Each unique skill text is encoded once per model and reused on subsequent calls, keeping latency low for repeated runs.
+
+Apply the migration:
+
+```bash
+psql $DATABASE_URL -f migrations/003_matching.sql
+```
+
+On a fresh Docker volume the migration is applied automatically by `docker/init-db.sh`.
+
+If `DATABASE_URL` is not set or the table is unavailable, `embed()` falls back to an in-memory dict with a one-time warning — matching always works, DB cache is optional.
+
+### Limitations
+
+- **Scores are not calibrated.** The 0–100 scale is relative within a single run; a score of 60 from one ad is not directly comparable to 60 from another ad with a different number of requirements.
+- **Thresholds are provisional** (`PARTIAL_THRESHOLD = 0.60`, `MATCH_THRESHOLD = 0.75`). Will be tuned against labelled pairs in #22.
+- **Alias table is small.** Only 7 abbreviations are covered. Domain-specific shorthands (e.g. `tf` for Terraform, `k8` for Kubernetes) are not yet handled and fall through to embedding match.
+- **Languages are not scored.** Language requirements appear in the output but do not affect the numeric score. A CV missing a required Finnish language will still show a high score if skills match.
+- **No seniority scoring.** Seniority is extracted from the ad but not compared against CV experience.

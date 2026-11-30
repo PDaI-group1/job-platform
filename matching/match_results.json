@@ -114,7 +114,7 @@
     {
       "cv": "001_junior_developer_fi.txt",
       "ad": "002_greenhouse_cloud_engineer_aws_azure.txt",
-      "score": 10.0,
+      "score": 0.0,
       "must_have": [
         {
           "skill": [
@@ -139,8 +139,8 @@
             "GitHub Actions",
             "Jenkins"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.586
         },
         {
@@ -178,7 +178,7 @@
     {
       "cv": "001_junior_developer_fi.txt",
       "ad": "003_greenhouse_ai_full_stack_developer.txt",
-      "score": 60.0,
+      "score": 40.0,
       "must_have": [
         {
           "skill": [
@@ -196,8 +196,8 @@
             "GitHub Copilot",
             "Claude Code"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.573
         }
       ],
@@ -256,7 +256,7 @@
     {
       "cv": "001_junior_developer_fi.txt",
       "ad": "004_greenhouse_principal_engineer_platform.txt",
-      "score": 0.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -324,7 +324,7 @@
     {
       "cv": "001_junior_developer_fi.txt",
       "ad": "006_greenhouse_internal_communications_employer_br.txt",
-      "score": 0.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -508,7 +508,7 @@
     {
       "cv": "001_junior_developer_fi.txt",
       "ad": "009_lever_member_of_technical_staff_data_scie.txt",
-      "score": 60.0,
+      "score": 40.0,
       "must_have": [
         {
           "skill": [
@@ -527,8 +527,8 @@
             "LLM",
             "SQL"
           ],
-          "status": "partial",
-          "matched_by": "PostgreSQL",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.509
         }
       ],
@@ -552,7 +552,7 @@
     {
       "cv": "001_junior_developer_fi.txt",
       "ad": "010_teamtailor_senior_cloud_devops_engineer.txt",
-      "score": 32.0,
+      "score": 27.0,
       "must_have": [
         {
           "skill": [
@@ -590,8 +590,8 @@
             "GitHub Actions",
             "Azure DevOps"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.586
         },
         {
@@ -621,7 +621,7 @@
     {
       "cv": "002_senior_data_scientist_en.txt",
       "ad": "001_greenhouse_ai_architect.txt",
-      "score": 15.0,
+      "score": 20.0,
       "must_have": [
         {
           "skill": [
@@ -659,9 +659,9 @@
             "AWS",
             "GCP"
           ],
-          "status": "partial",
-          "matched_by": "Google Cloud Platform",
-          "score": 0.645
+          "status": "matched",
+          "matched_by": "Amazon Web Services (S3, SageMaker, Redshift)",
+          "score": 1.0
         },
         {
           "skill": [
@@ -739,9 +739,9 @@
             "AWS",
             "Azure"
           ],
-          "status": "partial",
+          "status": "matched",
           "matched_by": "Amazon Web Services (S3, SageMaker, Redshift)",
-          "score": 0.538
+          "score": 1.0
         },
         {
           "skill": [
@@ -757,8 +757,8 @@
             "GitHub Actions",
             "Jenkins"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.586
         },
         {
@@ -796,7 +796,7 @@
     {
       "cv": "002_senior_data_scientist_en.txt",
       "ad": "003_greenhouse_ai_full_stack_developer.txt",
-      "score": 63.0,
+      "score": 45.0,
       "must_have": [
         {
           "skill": [
@@ -814,8 +814,8 @@
             "GitHub Copilot",
             "Claude Code"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.573
         }
       ],
@@ -837,9 +837,9 @@
             "AWS",
             "Azure"
           ],
-          "status": "partial",
+          "status": "matched",
           "matched_by": "Amazon Web Services (S3, SageMaker, Redshift)",
-          "score": 0.538
+          "score": 1.0
         },
         {
           "skill": [
@@ -874,7 +874,7 @@
     {
       "cv": "002_senior_data_scientist_en.txt",
       "ad": "004_greenhouse_principal_engineer_platform.txt",
-      "score": 0.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -942,7 +942,7 @@
     {
       "cv": "002_senior_data_scientist_en.txt",
       "ad": "006_greenhouse_internal_communications_employer_br.txt",
-      "score": 0.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -970,7 +970,7 @@
     {
       "cv": "002_senior_data_scientist_en.txt",
       "ad": "007_greenhouse_engineering_manager_chat_platform.txt",
-      "score": 3.0,
+      "score": 7.0,
       "must_have": [
         {
           "skill": [
@@ -1018,9 +1018,9 @@
           "skill": [
             "AWS"
           ],
-          "status": "partial",
+          "status": "matched",
           "matched_by": "Amazon Web Services (S3, SageMaker, Redshift)",
-          "score": 0.538
+          "score": 1.0
         },
         {
           "skill": [
@@ -1036,7 +1036,7 @@
     {
       "cv": "002_senior_data_scientist_en.txt",
       "ad": "008_lever_senior_design_verification_enginee.txt",
-      "score": 4.0,
+      "score": 0.0,
       "must_have": [
         {
           "skill": [
@@ -1058,8 +1058,8 @@
           "skill": [
             "C"
           ],
-          "status": "partial",
-          "matched_by": "R",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.552
         },
         {
@@ -1126,7 +1126,7 @@
     {
       "cv": "002_senior_data_scientist_en.txt",
       "ad": "009_lever_member_of_technical_staff_data_scie.txt",
-      "score": 90.0,
+      "score": 100.0,
       "must_have": [
         {
           "skill": [
@@ -1160,9 +1160,9 @@
             "GCP",
             "Azure"
           ],
-          "status": "partial",
-          "matched_by": "Amazon Web Services (S3, SageMaker, Redshift)",
-          "score": 0.666
+          "status": "matched",
+          "matched_by": "Google Cloud Platform",
+          "score": 1.0
         }
       ],
       "languages": []
@@ -1170,7 +1170,7 @@
     {
       "cv": "002_senior_data_scientist_en.txt",
       "ad": "010_teamtailor_senior_cloud_devops_engineer.txt",
-      "score": 45.0,
+      "score": 53.0,
       "must_have": [
         {
           "skill": [
@@ -1178,9 +1178,9 @@
             "Azure",
             "GCP"
           ],
-          "status": "partial",
-          "matched_by": "Google Cloud Platform",
-          "score": 0.603
+          "status": "matched",
+          "matched_by": "Amazon Web Services (S3, SageMaker, Redshift)",
+          "score": 1.0
         },
         {
           "skill": [
@@ -1208,8 +1208,8 @@
             "GitHub Actions",
             "Azure DevOps"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.586
         },
         {
@@ -1279,7 +1279,7 @@
           ],
           "status": "matched",
           "matched_by": "Microsoft Azure",
-          "score": 0.961
+          "score": 1.0
         },
         {
           "skill": [
@@ -1358,8 +1358,8 @@
             "Azure"
           ],
           "status": "matched",
-          "matched_by": "Microsoft Azure",
-          "score": 0.961
+          "matched_by": "Amazon Web Services",
+          "score": 1.0
         },
         {
           "skill": [
@@ -1414,7 +1414,7 @@
     {
       "cv": "003_devops_engineer_en.txt",
       "ad": "003_greenhouse_ai_full_stack_developer.txt",
-      "score": 65.0,
+      "score": 45.0,
       "must_have": [
         {
           "skill": [
@@ -1432,8 +1432,8 @@
             "GitHub Copilot",
             "Claude Code"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.573
         }
       ],
@@ -1456,8 +1456,8 @@
             "Azure"
           ],
           "status": "matched",
-          "matched_by": "Microsoft Azure",
-          "score": 0.961
+          "matched_by": "Amazon Web Services",
+          "score": 1.0
         },
         {
           "skill": [
@@ -1492,7 +1492,7 @@
     {
       "cv": "003_devops_engineer_en.txt",
       "ad": "004_greenhouse_principal_engineer_platform.txt",
-      "score": 0.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -1560,7 +1560,7 @@
     {
       "cv": "003_devops_engineer_en.txt",
       "ad": "006_greenhouse_internal_communications_employer_br.txt",
-      "score": 25.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -1578,8 +1578,8 @@
             "SharePoint",
             "OneDrive"
           ],
-          "status": "partial",
-          "matched_by": "Microsoft Azure",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.546
         }
       ],
@@ -1588,7 +1588,7 @@
     {
       "cv": "003_devops_engineer_en.txt",
       "ad": "007_greenhouse_engineering_manager_chat_platform.txt",
-      "score": 10.0,
+      "score": 13.0,
       "must_have": [
         {
           "skill": [
@@ -1636,9 +1636,9 @@
           "skill": [
             "AWS"
           ],
-          "status": "partial",
+          "status": "matched",
           "matched_by": "Amazon Web Services",
-          "score": 0.661
+          "score": 1.0
         },
         {
           "skill": [
@@ -1780,7 +1780,7 @@
           ],
           "status": "matched",
           "matched_by": "Microsoft Azure",
-          "score": 0.961
+          "score": 1.0
         }
       ],
       "languages": []
@@ -1797,8 +1797,8 @@
             "GCP"
           ],
           "status": "matched",
-          "matched_by": "Microsoft Azure",
-          "score": 0.961
+          "matched_by": "Amazon Web Services",
+          "score": 1.0
         },
         {
           "skill": [
@@ -1857,7 +1857,7 @@
     {
       "cv": "004_fullstack_developer_mixed.txt",
       "ad": "001_greenhouse_ai_architect.txt",
-      "score": 5.0,
+      "score": 10.0,
       "must_have": [
         {
           "skill": [
@@ -1895,9 +1895,9 @@
             "AWS",
             "GCP"
           ],
-          "status": "partial",
+          "status": "matched",
           "matched_by": "Google Cloud Platform",
-          "score": 0.645
+          "score": 1.0
         },
         {
           "skill": [
@@ -1968,7 +1968,7 @@
     {
       "cv": "004_fullstack_developer_mixed.txt",
       "ad": "002_greenhouse_cloud_engineer_aws_azure.txt",
-      "score": 10.0,
+      "score": 0.0,
       "must_have": [
         {
           "skill": [
@@ -1993,8 +1993,8 @@
             "GitHub Actions",
             "Jenkins"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.586
         },
         {
@@ -2032,7 +2032,7 @@
     {
       "cv": "004_fullstack_developer_mixed.txt",
       "ad": "003_greenhouse_ai_full_stack_developer.txt",
-      "score": 60.0,
+      "score": 40.0,
       "must_have": [
         {
           "skill": [
@@ -2050,8 +2050,8 @@
             "GitHub Copilot",
             "Claude Code"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.573
         }
       ],
@@ -2110,7 +2110,7 @@
     {
       "cv": "004_fullstack_developer_mixed.txt",
       "ad": "004_greenhouse_principal_engineer_platform.txt",
-      "score": 0.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -2178,7 +2178,7 @@
     {
       "cv": "004_fullstack_developer_mixed.txt",
       "ad": "006_greenhouse_internal_communications_employer_br.txt",
-      "score": 0.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -2362,7 +2362,7 @@
     {
       "cv": "004_fullstack_developer_mixed.txt",
       "ad": "009_lever_member_of_technical_staff_data_scie.txt",
-      "score": 70.0,
+      "score": 60.0,
       "must_have": [
         {
           "skill": [
@@ -2381,8 +2381,8 @@
             "LLM",
             "SQL"
           ],
-          "status": "partial",
-          "matched_by": "PostgreSQL",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.509
         }
       ],
@@ -2396,9 +2396,9 @@
             "GCP",
             "Azure"
           ],
-          "status": "partial",
+          "status": "matched",
           "matched_by": "Google Cloud Platform",
-          "score": 0.603
+          "score": 1.0
         }
       ],
       "languages": []
@@ -2406,7 +2406,7 @@
     {
       "cv": "004_fullstack_developer_mixed.txt",
       "ad": "010_teamtailor_senior_cloud_devops_engineer.txt",
-      "score": 50.0,
+      "score": 53.0,
       "must_have": [
         {
           "skill": [
@@ -2414,9 +2414,9 @@
             "Azure",
             "GCP"
           ],
-          "status": "partial",
+          "status": "matched",
           "matched_by": "Google Cloud Platform",
-          "score": 0.603
+          "score": 1.0
         },
         {
           "skill": [
@@ -2444,8 +2444,8 @@
             "GitHub Actions",
             "Azure DevOps"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.586
         },
         {
@@ -2454,8 +2454,8 @@
             "API Management",
             "RAG pipelines"
           ],
-          "status": "partial",
-          "matched_by": "REST API design",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.567
         }
       ],
@@ -2475,7 +2475,7 @@
     {
       "cv": "005_embedded_engineer_en.txt",
       "ad": "001_greenhouse_ai_architect.txt",
-      "score": 30.0,
+      "score": 10.0,
       "must_have": [
         {
           "skill": [
@@ -2513,16 +2513,16 @@
             "AWS",
             "GCP"
           ],
-          "status": "partial",
-          "matched_by": "GDB",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.55
         },
         {
           "skill": [
             "IaC"
           ],
-          "status": "partial",
-          "matched_by": "I2C",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.538
         },
         {
@@ -2557,16 +2557,16 @@
           "skill": [
             "Java"
           ],
-          "status": "partial",
-          "matched_by": "C++",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.507
         },
         {
           "skill": [
             "C#"
           ],
-          "status": "partial",
-          "matched_by": "C++",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.536
         }
       ],
@@ -2586,7 +2586,7 @@
     {
       "cv": "005_embedded_engineer_en.txt",
       "ad": "002_greenhouse_cloud_engineer_aws_azure.txt",
-      "score": 10.0,
+      "score": 0.0,
       "must_have": [
         {
           "skill": [
@@ -2611,8 +2611,8 @@
             "GitHub Actions",
             "Jenkins"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.586
         },
         {
@@ -2650,7 +2650,7 @@
     {
       "cv": "005_embedded_engineer_en.txt",
       "ad": "003_greenhouse_ai_full_stack_developer.txt",
-      "score": 63.0,
+      "score": 40.0,
       "must_have": [
         {
           "skill": [
@@ -2668,8 +2668,8 @@
             "GitHub Copilot",
             "Claude Code"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.573
         }
       ],
@@ -2707,8 +2707,8 @@
           "skill": [
             "IaC"
           ],
-          "status": "partial",
-          "matched_by": "I2C",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.538
         }
       ],
@@ -2728,7 +2728,7 @@
     {
       "cv": "005_embedded_engineer_en.txt",
       "ad": "004_greenhouse_principal_engineer_platform.txt",
-      "score": 0.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -2796,7 +2796,7 @@
     {
       "cv": "005_embedded_engineer_en.txt",
       "ad": "006_greenhouse_internal_communications_employer_br.txt",
-      "score": 0.0,
+      "score": null,
       "must_have": [],
       "nice_to_have": [
         {
@@ -2890,7 +2890,7 @@
     {
       "cv": "005_embedded_engineer_en.txt",
       "ad": "008_lever_senior_design_verification_enginee.txt",
-      "score": 13.0,
+      "score": 9.0,
       "must_have": [
         {
           "skill": [
@@ -2960,8 +2960,8 @@
           "skill": [
             "ARM microcontrollers"
           ],
-          "status": "partial",
-          "matched_by": "ARM Cortex-M",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.546
         }
       ],
@@ -2980,7 +2980,7 @@
     {
       "cv": "005_embedded_engineer_en.txt",
       "ad": "009_lever_member_of_technical_staff_data_scie.txt",
-      "score": 50.0,
+      "score": 40.0,
       "must_have": [
         {
           "skill": [
@@ -3014,8 +3014,8 @@
             "GCP",
             "Azure"
           ],
-          "status": "partial",
-          "matched_by": "GDB",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.55
         }
       ],
@@ -3024,7 +3024,7 @@
     {
       "cv": "005_embedded_engineer_en.txt",
       "ad": "010_teamtailor_senior_cloud_devops_engineer.txt",
-      "score": 45.0,
+      "score": 27.0,
       "must_have": [
         {
           "skill": [
@@ -3032,8 +3032,8 @@
             "Azure",
             "GCP"
           ],
-          "status": "partial",
-          "matched_by": "GDB",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.55
         },
         {
@@ -3062,8 +3062,8 @@
             "GitHub Actions",
             "Azure DevOps"
           ],
-          "status": "partial",
-          "matched_by": "Git",
+          "status": "missing",
+          "matched_by": null,
           "score": 0.586
         },
         {
