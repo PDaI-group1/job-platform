@@ -1,6 +1,6 @@
 """Tests for match.py — no API key or real embedding model needed."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -48,38 +48,37 @@ def _reqs(
     )
 
 
-def _mock_model(scores: list[float]):
-    """Return a model mock whose encode() returns vectors that produce the given cosine similarities.
+def _mock_embed(scores: list[float]):
+    """Return a side_effect function for patching matching.match.embed.
 
-    scores[i] is the similarity between the i-th alternative vector and the first CV skill vector.
-    We use unit vectors along independent axes so cosine similarity equals the dot product.
+    scores[i] is the desired cosine similarity between the i-th alternative
+    and the single CV skill vector.  Unit vectors along independent axes make
+    cosine similarity equal to the dot product component.
+
+    embed() is called twice per _match_requirements run:
+      odd  calls → CV skill vectors
+      even calls → alternative vectors
     """
     n = len(scores)
-    dim = n + 1  # +1 for the CV skill vector
+    dim = n + 1  # +1 for the CV skill axis
 
     cv_vec = np.zeros((1, dim), dtype=np.float32)
-    cv_vec[0, 0] = 1.0  # CV skill lives on axis 0
+    cv_vec[0, 0] = 1.0
 
     alt_vecs = np.zeros((n, dim), dtype=np.float32)
     for i, s in enumerate(scores):
-        alt_vecs[i, 0] = s          # component along CV axis → cos_sim = s
+        alt_vecs[i, 0] = s
         remainder = max(0.0, 1.0 - s * s) ** 0.5
-        alt_vecs[i, i + 1] = remainder  # orthogonal component to keep unit length
+        alt_vecs[i, i + 1] = remainder
 
     call_count = 0
 
-    def encode_side_effect(texts, **kwargs):
+    def side_effect(texts: list[str]) -> np.ndarray:
         nonlocal call_count
         call_count += 1
-        if call_count % 2 == 1:
-            # First call per requirement batch = CV skills
-            return cv_vec
-        else:
-            return alt_vecs
+        return cv_vec if call_count % 2 == 1 else alt_vecs
 
-    mock = MagicMock()
-    mock.encode.side_effect = encode_side_effect
-    return mock
+    return side_effect
 
 
 # ---------------------------------------------------------------------------
@@ -112,10 +111,10 @@ class TestExactMatch:
         assert result.must_have[0].matched_by == "Go"
 
     def test_no_exact_match_goes_to_embedding(self):
-        # If there's no exact match, _get_model is called.
+        # If there's no exact match, embed() is called.
         profile = _profile([("TypeScript", "TypeScript")])
-        with patch("matching.match._get_model") as mock_get:
-            mock_get.return_value = _mock_model([0.9])
+        with patch("matching.match.embed") as mock_embed:
+            mock_embed.side_effect = _mock_embed([0.9])
             result = match_cv_to_job(profile, _reqs([["JavaScript"]]))
         assert result.must_have[0].status == "matched"
 
@@ -127,8 +126,8 @@ class TestExactMatch:
 class TestEmbeddingMatch:
     def _run(self, similarity: float) -> MatchResult:
         profile = _profile([("TypeScript", "TypeScript")])
-        with patch("matching.match._get_model") as mock_get:
-            mock_get.return_value = _mock_model([similarity])
+        with patch("matching.match.embed") as mock_embed:
+            mock_embed.side_effect = _mock_embed([similarity])
             return match_cv_to_job(profile, _reqs([["JavaScript"]]))
 
     def test_above_match_threshold(self):
@@ -153,8 +152,8 @@ class TestEmbeddingMatch:
     def test_best_alternative_wins(self):
         """The requirement has two alternatives; the second scores higher."""
         profile = _profile([("TypeScript", "TypeScript")])
-        with patch("matching.match._get_model") as mock_get:
-            mock_get.return_value = _mock_model([0.4, 0.9])
+        with patch("matching.match.embed") as mock_embed:
+            mock_embed.side_effect = _mock_embed([0.4, 0.9])
             result = match_cv_to_job(profile, _reqs([["Rust", "JavaScript"]]))
         assert result.must_have[0].status == "matched"
 
@@ -215,8 +214,8 @@ class TestScoring:
     def test_partial_must_have_scores_50(self):
         profile = _profile([("TypeScript", "TypeScript")])
         mid = (MATCH_THRESHOLD + PARTIAL_THRESHOLD) / 2
-        with patch("matching.match._get_model") as mock_get:
-            mock_get.return_value = _mock_model([mid])
+        with patch("matching.match.embed") as mock_embed:
+            mock_embed.side_effect = _mock_embed([mid])
             result = match_cv_to_job(profile, _reqs([["JavaScript"]]))
         assert result.score == 50
 

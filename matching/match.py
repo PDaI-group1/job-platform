@@ -13,18 +13,14 @@ Both files are processed through the normal extraction pipeline first.
 from __future__ import annotations
 
 import re
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
-from sentence_transformers.util import cos_sim
 
 from matching.cv_schemas import CVProfile
+from matching.embeddings import cos_sim_matrix, embed
 from matching.match_schemas import LanguageResult, MatchResult, SkillResult
 from matching.schemas import JobRequirements
-
-_MODEL_NAME = "all-MiniLM-L6-v2"
 
 # Cosine similarity thresholds.
 # PARTIAL_THRESHOLD set to 0.60 from 50-pair run: false partials (IaC~I2C 0.54,
@@ -55,11 +51,6 @@ def _normalize(text: str) -> str:
     without_parens = _PAREN_RE.sub("", text).strip()
     lower = without_parens.lower()
     return _ALIASES.get(lower, lower)
-
-
-@lru_cache(maxsize=1)
-def _get_model() -> SentenceTransformer:
-    return SentenceTransformer(_MODEL_NAME)
 
 
 def match_cv_to_job(profile: CVProfile, requirements: JobRequirements) -> MatchResult:
@@ -148,13 +139,12 @@ def _match_requirements(
             for i in needs_embedding:
                 results[i] = SkillResult(skill=requirements[i], status="missing", matched_by=None, score=0.0)
         else:
-            model = _get_model()
-            cv_vecs = model.encode(cv_strings, convert_to_tensor=True, show_progress_bar=False)
+            cv_vecs = embed(cv_strings)
 
             # Encode all alternatives from all pending requirements in one batch.
             pending_alts: list[str] = [alt for i in needs_embedding for alt in requirements[i]]
-            alt_vecs = model.encode(pending_alts, convert_to_tensor=True, show_progress_bar=False)
-            sim = cos_sim(alt_vecs, cv_vecs).numpy()  # shape: (total_alts, n_cv_skills)
+            alt_vecs = embed(pending_alts)
+            sim = cos_sim_matrix(alt_vecs, cv_vecs)  # shape: (total_alts, n_cv_skills)
 
             alt_offset = 0
             for i in needs_embedding:
