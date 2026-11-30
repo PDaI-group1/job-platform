@@ -9,10 +9,10 @@ pg.types.setTypeParser(pg.types.builtins.NUMERIC, (value) => Number(value));
 // The routes only need query(), which also makes it easy to pass a test double.
 export type db_client = Pick<pg.Pool, "query">;
 
-export function create_pool(database_url: string): pg.Pool {
+export function create_pool(database_url: string, max = 10): pg.Pool {
   const pool = new pg.Pool({
     connectionString: database_url,
-    max: 10,
+    max,
     // Fail fast so /health and the API answer 503 instead of hanging.
     connectionTimeoutMillis: 5000,
   });
