@@ -221,6 +221,46 @@ class TestScoring:
 
 
 # ---------------------------------------------------------------------------
+# Alias expansion and paren stripping
+# ---------------------------------------------------------------------------
+
+class TestAliases:
+    def test_cv_aws_matches_job_amazon_web_services(self):
+        """CV 'AWS' (abbreviation) should exact-match job requirement 'Amazon Web Services'."""
+        profile = _profile([("AWS", None)])
+        result = match_cv_to_job(profile, _reqs([["Amazon Web Services"]]))
+        assert result.must_have[0].status == "matched"
+
+    def test_job_aws_matches_cv_amazon_web_services(self):
+        """Job requiring 'AWS' should exact-match CV label 'Amazon Web Services'."""
+        profile = _profile([("Amazon Web Services", "Amazon Web Services")])
+        result = match_cv_to_job(profile, _reqs([["AWS"]]))
+        assert result.must_have[0].status == "matched"
+
+    def test_paren_stripped_from_job_alternative(self):
+        """'Amazon Web Services (S3, SageMaker)' should match CV 'Amazon Web Services'."""
+        profile = _profile([("Amazon Web Services", "Amazon Web Services")])
+        result = match_cv_to_job(profile, _reqs([["Amazon Web Services (S3, SageMaker)"]]))
+        assert result.must_have[0].status == "matched"
+
+    def test_paren_and_alias_combined(self):
+        """CV 'AWS' should match job requirement 'Amazon Web Services (S3, EC2)'."""
+        profile = _profile([("AWS", None)])
+        result = match_cv_to_job(profile, _reqs([["Amazon Web Services (S3, EC2)"]]))
+        assert result.must_have[0].status == "matched"
+
+    def test_k8s_matches_kubernetes(self):
+        profile = _profile([("k8s", None)])
+        result = match_cv_to_job(profile, _reqs([["Kubernetes"]]))
+        assert result.must_have[0].status == "matched"
+
+    def test_ts_matches_typescript(self):
+        profile = _profile([("TypeScript", "TypeScript")])
+        result = match_cv_to_job(profile, _reqs([["TS"]]))
+        assert result.must_have[0].status == "matched"
+
+
+# ---------------------------------------------------------------------------
 # Languages
 # ---------------------------------------------------------------------------
 

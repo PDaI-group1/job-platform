@@ -12,6 +12,7 @@ Both files are processed through the normal extraction pipeline first.
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -28,6 +29,28 @@ _MODEL_NAME = "all-MiniLM-L6-v2"
 # Cosine similarity thresholds — untuned placeholders until evaluation set (#22).
 MATCH_THRESHOLD = 0.75
 PARTIAL_THRESHOLD = 0.50
+
+# Short abbreviations → canonical names used by ESCO/job ads.
+# Applied to both CV skills and job alternatives before exact matching.
+_ALIASES: dict[str, str] = {
+    "aws": "amazon web services",
+    "gcp": "google cloud platform",
+    "azure": "microsoft azure",
+    "k8s": "kubernetes",
+    "js": "javascript",
+    "ts": "typescript",
+    "postgres": "postgresql",
+}
+
+# Strip a trailing parenthetical qualifier, e.g. "Amazon Web Services (S3, EC2)" → "Amazon Web Services"
+_PAREN_RE = re.compile(r"\s*\(.*?\)\s*$")
+
+
+def _normalize(text: str) -> str:
+    """Strip trailing parenthetical content and expand known abbreviations (lowercase result)."""
+    without_parens = _PAREN_RE.sub("", text).strip()
+    lower = without_parens.lower()
+    return _ALIASES.get(lower, lower)
 
 
 @lru_cache(maxsize=1)
@@ -64,13 +87,18 @@ def _cv_skill_strings(profile: CVProfile) -> list[str]:
 def _exact_lookup(profile: CVProfile) -> dict[str, str]:
     """Case-insensitive map from every CV skill string to its display form.
 
-    Label takes priority over raw so that exact matches surface the normalised name.
+    Includes both original lower-case and alias-normalized keys so that "AWS"
+    and "Amazon Web Services" resolve to the same entry.  Label takes priority
+    over raw so that exact matches surface the normalised name.
     """
     lookup: dict[str, str] = {}
     for sm in profile.skill_matches:
-        lookup[sm.raw.lower()] = sm.label if sm.label is not None else sm.raw
+        display = sm.label if sm.label is not None else sm.raw
+        lookup[sm.raw.lower()] = display
+        lookup[_normalize(sm.raw)] = display
         if sm.label is not None:
-            lookup[sm.label.lower()] = sm.label
+            lookup[sm.label.lower()] = display
+            lookup[_normalize(sm.label)] = display
     return lookup
 
 
@@ -87,11 +115,11 @@ def _match_requirements(
     results: list[SkillResult | None] = [None] * len(requirements)
     needs_embedding: list[int] = []
 
-    # Pass 1: exact case-insensitive match.
+    # Pass 1: exact case-insensitive match (also tries alias-normalized forms).
     for i, alternatives in enumerate(requirements):
         matched_by: str | None = None
         for alt in alternatives:
-            hit = exact.get(alt.lower())
+            hit = exact.get(alt.lower()) or exact.get(_normalize(alt))
             if hit is not None:
                 matched_by = hit
                 break
