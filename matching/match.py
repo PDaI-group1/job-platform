@@ -139,11 +139,13 @@ def _match_requirements(
             for i in needs_embedding:
                 results[i] = SkillResult(skill=requirements[i], status="missing", matched_by=None, score=0.0)
         else:
-            cv_vecs = embed(cv_strings)
-
             # Encode all alternatives from all pending requirements in one batch.
             pending_alts: list[str] = [alt for i in needs_embedding for alt in requirements[i]]
-            alt_vecs = embed(pending_alts)
+
+            # Single embed() call for both CV skills and alternatives — one DB round trip.
+            combined = embed(cv_strings + pending_alts)
+            cv_vecs = combined[: len(cv_strings)]
+            alt_vecs = combined[len(cv_strings) :]
             sim = cos_sim_matrix(alt_vecs, cv_vecs)  # shape: (total_alts, n_cv_skills)
 
             alt_offset = 0

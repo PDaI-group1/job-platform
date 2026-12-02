@@ -96,12 +96,11 @@ def _embed_db(texts: list[str], db_url: str) -> np.ndarray:
         new = _encode_missing(texts, cached)
         if new:
             with conn.cursor() as cur:
-                for skill, vec in new.items():
-                    cur.execute(
-                        "INSERT INTO skill_embeddings (model, skill, embedding)"
-                        " VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
-                        (EMBEDDING_MODEL, skill, vec.tolist()),
-                    )
+                cur.executemany(
+                    "INSERT INTO skill_embeddings (model, skill, embedding)"
+                    " VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
+                    [(EMBEDDING_MODEL, skill, vec.tolist()) for skill, vec in new.items()],
+                )
             conn.commit()
             cached.update(new)
 
