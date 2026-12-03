@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS skill_embeddings (
     PRIMARY KEY (model, skill)
 );
 
--- HNSW index for fast approximate nearest-neighbour search (cosine distance).
+-- HNSW index for future similarity search (e.g. find skills similar to a query).
+-- Current lookups use the primary key (model, skill) and do not need this index.
 CREATE INDEX IF NOT EXISTS skill_embeddings_hnsw_idx
     ON skill_embeddings
     USING hnsw (embedding vector_cosine_ops);

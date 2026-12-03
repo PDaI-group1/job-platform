@@ -87,7 +87,7 @@ Tested on 10 real Finnish job ads from Greenhouse, Lever, and Teamtailor ATS fee
 - **Finnish ads work correctly** — the prompt asks for English skill names, so Finnish ads produce normalised labels suitable for cross-ad matching.
 - **Language detection is conservative** — only languages explicitly stated in the ad are returned. Languages are ISO 639-1 codes with a `required` / `advantage` distinction.
 - **Skill granularity reflects the source ad** — a detailed ML role lists many tool-level skills; an engineering manager role lists high-level competencies. Both are correct extractions.
-- **Skill-free ads score 0** — ad 004 (Principal Engineer Platform) requires seniority and experience rather than named tools, so `must_have_skills` is empty and all CVs score 0 against it. This is correct behaviour.
+- **Ads without must-have skills return `score: null`** — ads 004 (Principal Engineer Platform) and 006 (Internal Communications trainee) require seniority, experience, or communication skills rather than named tools; the LLM correctly returns `must_have_skills: []`, which yields `score: null` with note `"not enough requirements extracted"`. These show as `-` in the score matrix.
 
 ---
 

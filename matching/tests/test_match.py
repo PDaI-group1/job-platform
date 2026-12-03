@@ -206,7 +206,9 @@ class TestScoring:
         # 1 must-have matched (score 1.0), 1 nice-to-have missing (score 0.0)
         # expected: 1.0 * 0.8 + 0.0 * 0.2 = 0.8 → 80
         profile = _profile([("Python", "Python")])
-        result = match_cv_to_job(profile, _reqs([["Python"]], nice=[["Java"]]))
+        with patch("matching.match.embed") as mock_embed:
+            mock_embed.side_effect = _mock_embed([0.1])  # Java → well below threshold → missing
+            result = match_cv_to_job(profile, _reqs([["Python"]], nice=[["Java"]]))
         assert result.score == 80
 
     def test_partial_must_have_scores_50(self):
