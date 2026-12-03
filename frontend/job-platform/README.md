@@ -2,6 +2,10 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
+## Local job data
+
+Set `VITE_USE_MOCK_DATA=true` in `.env` to use the sample jobs in the frontend instead of requesting the jobs list from the API. Restart the Vite dev server after changing the setting. Set it to `false` or remove it to use the API for the jobs list.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
