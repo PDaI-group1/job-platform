@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import JobList from "../components/job_list";
+import { mock_jobs } from "../data/mock_jobs";
 import type { job } from "../types/job";
 
 type jobs_response = {
@@ -8,6 +9,8 @@ type jobs_response = {
     total: number;
   };
 };
+
+const use_mock_data = import.meta.env.VITE_USE_MOCK_DATA === "true";
 
 function JobsPage() {
   const [search_query, set_search_query] = useState("");
@@ -26,6 +29,51 @@ function JobsPage() {
     async function load_jobs() {
       set_loading(true);
       set_error(null);
+
+      if (use_mock_data) {
+        const query = search_query.trim().toLowerCase();
+        const location = location_filter.trim().toLowerCase();
+        const filtered_jobs = mock_jobs.filter((job) => {
+          const matches_query =
+            !query ||
+            [job.title, job.company_name, job.description]
+              .filter((value): value is string => value !== null)
+              .some((value) => value.toLowerCase().includes(query));
+          const matches_location =
+            !location || (job.location ?? "").toLowerCase().includes(location);
+          const matches_employment =
+            employment_filter === "all" ||
+            job.employment_type === employment_filter;
+          const matches_remote =
+            remote_filter === "all" || job.remote_type === remote_filter;
+
+          return (
+            matches_query &&
+            matches_location &&
+            matches_employment &&
+            matches_remote
+          );
+        });
+
+        filtered_jobs.sort((a, b) => {
+          if (sort_order === "company_name") {
+            return (a.company_name ?? "").localeCompare(b.company_name ?? "");
+          }
+
+          const a_published_at = a.published_at
+            ? Date.parse(a.published_at)
+            : Number.NEGATIVE_INFINITY;
+          const b_published_at = b.published_at
+            ? Date.parse(b.published_at)
+            : Number.NEGATIVE_INFINITY;
+          return b_published_at - a_published_at;
+        });
+
+        set_jobs(filtered_jobs);
+        set_total(filtered_jobs.length);
+        set_loading(false);
+        return;
+      }
 
       const api_base_url = import.meta.env.VITE_API_BASE_URL?.trim();
       if (!api_base_url) {
@@ -86,7 +134,7 @@ function JobsPage() {
             ? "Loading jobs..."
             : error
               ? "Jobs unavailable"
-              : `${total} jobs found`}
+              : `${total} ${use_mock_data ? "mock " : ""}jobs found`}
         </span>
       </header>
 
