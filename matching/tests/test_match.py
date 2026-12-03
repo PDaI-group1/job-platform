@@ -71,12 +71,10 @@ def _mock_embed(scores: list[float]):
         remainder = max(0.0, 1.0 - s * s) ** 0.5
         alt_vecs[i, i + 1] = remainder
 
-    call_count = 0
-
     def side_effect(texts: list[str]) -> np.ndarray:
-        nonlocal call_count
-        call_count += 1
-        return cv_vec if call_count % 2 == 1 else alt_vecs
+        # embed() is now called once with cv_strings + pending_alts concatenated.
+        # Return them stacked; match.py splits on len(cv_strings).
+        return np.vstack([cv_vec, alt_vecs])
 
     return side_effect
 

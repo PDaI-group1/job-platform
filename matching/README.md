@@ -244,12 +244,12 @@ The threshold is still provisional and will be validated against the labelled ev
 
 ### Embedding cache (pgvector)
 
-Embeddings are cached in the `skill_embeddings` PostgreSQL table (requires migration 003 and the `pgvector` extension). Each unique skill text is encoded once per model and reused on subsequent calls, keeping latency low for repeated runs.
+Embeddings are cached in the `skill_embeddings` PostgreSQL table (requires migration 004 and the `pgvector` extension). Each unique skill text is encoded once per model and reused on subsequent calls, keeping latency low for repeated runs.
 
 Apply the migration:
 
 ```bash
-psql $DATABASE_URL -f migrations/003_matching.sql
+docker compose exec db psql -U jobplatform-admin -d jobplatform-db -f /migrations/004_skill_embeddings.sql
 ```
 
 On a fresh Docker volume the migration is applied automatically by `docker/init-db.sh`.
