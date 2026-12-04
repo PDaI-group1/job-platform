@@ -26,6 +26,7 @@ import time
 from datetime import date, datetime, timezone
 
 import psycopg
+from pydantic import ValidationError as _PydanticValidationError
 
 from matching.cv_extract import build_cv_profile
 from matching.cv_queue import (
@@ -122,33 +123,64 @@ def _process_one(conn: psycopg.Connection, cap: _DailyCap) -> str:
 
     cv_id, attempt, text = row
     cap.use()
+    t0 = time.monotonic()
+    outcome = "done"
+    result = "done"
 
     try:
-        profile = build_cv_profile(text)
-    except ValueError as exc:
-        reason = f"invalid CV: {exc}"
-        if not save_failed(conn, cv_id, attempt, MODEL, reason):
-            _log.debug("CV %d attempt %d: row gone, dropped", cv_id, attempt)
-        return "done"
-    except Exception as exc:  # noqa: BLE001
-        if _is_temporary(exc):
+        try:
+            profile = build_cv_profile(text)
+        except _PydanticValidationError as exc:
+            # Pydantic error messages may contain CV-derived content; use class name only.
             if attempt >= _MAX_ATTEMPTS:
-                reason = f"{type(exc).__name__}: attempts exhausted"
-                if not save_failed(conn, cv_id, attempt, MODEL, reason):
-                    _log.debug("CV %d attempt %d: row gone, dropped", cv_id, attempt)
-                return "done"
-            if not release_for_retry(conn, cv_id, attempt):
-                _log.debug("CV %d attempt %d: row gone, dropped", cv_id, attempt)
-            return "retry"
-        reason = type(exc).__name__
-        if not save_failed(conn, cv_id, attempt, MODEL, reason):
-            _log.debug("CV %d attempt %d: row gone, dropped", cv_id, attempt)
-        return "done"
+                outcome = "failed" if save_failed(conn, cv_id, attempt, MODEL, type(exc).__name__) else "dropped"
+            else:
+                if release_for_retry(conn, cv_id, attempt):
+                    outcome = "retry"
+                    result = "retry"
+                else:
+                    outcome = "dropped"
+                    result = "retry"
+            return result
+        except ValueError:
+            # Empty or oversized text — permanent; fixed reason string, not str(exc).
+            outcome = (
+                "failed"
+                if save_failed(conn, cv_id, attempt, MODEL, "invalid CV text: empty or too long")
+                else "dropped"
+            )
+            return result  # "done"
+        except Exception as exc:  # noqa: BLE001
+            if _is_temporary(exc):
+                if attempt >= _MAX_ATTEMPTS:
+                    outcome = (
+                        "failed"
+                        if save_failed(conn, cv_id, attempt, MODEL, f"{type(exc).__name__}: attempts exhausted")
+                        else "dropped"
+                    )
+                else:
+                    if release_for_retry(conn, cv_id, attempt):
+                        outcome = "retry"
+                        result = "retry"
+                    else:
+                        outcome = "dropped"
+                        result = "retry"
+            else:
+                outcome = (
+                    "failed"
+                    if save_failed(conn, cv_id, attempt, MODEL, type(exc).__name__)
+                    else "dropped"
+                )
+            return result
 
-    profile_json = json.dumps(profile.model_dump(mode="json"))
-    if not save_done(conn, cv_id, attempt, profile_json, MODEL):
-        _log.debug("CV %d attempt %d: row gone, dropped", cv_id, attempt)
-    return "done"
+        profile_json = json.dumps(profile.model_dump(mode="json"))
+        if not save_done(conn, cv_id, attempt, profile_json, MODEL):
+            outcome = "dropped"
+        return result  # "done"
+
+    finally:
+        elapsed = int((time.monotonic() - t0) * 1000)
+        _log.info("CV %d attempt %d: %s (%d ms)", cv_id, attempt, outcome, elapsed)
 
 
 def _interruptible_sleep(seconds: float) -> None:
@@ -170,6 +202,7 @@ def run(
 ) -> None:
     """Run the worker loop."""
     signal.signal(signal.SIGINT, _sigint_handler)
+    signal.signal(signal.SIGTERM, _sigint_handler)
     reset_stuck(conn, _RESET_STUCK_TIMEOUT, _RESET_STUCK_MAX_ATTEMPTS)
 
     if once:
@@ -180,7 +213,6 @@ def run(
     while not _stop:
         if backoff > 0:
             _interruptible_sleep(backoff)
-            backoff = 0
             if _stop:
                 break
 
@@ -191,8 +223,10 @@ def run(
                 backoff * 2 if backoff > 0 else _BACKOFF_INITIAL,
                 _BACKOFF_MAX,
             )
-        elif result in ("none", "cap"):
-            _interruptible_sleep(poll_interval)
+        else:
+            backoff = 0
+            if result in ("none", "cap"):
+                _interruptible_sleep(poll_interval)
 
     _log.info("Worker stopped.")
 

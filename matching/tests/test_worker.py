@@ -13,8 +13,21 @@ import os
 from unittest.mock import MagicMock, patch
 
 import pytest
+from pydantic import BaseModel, ValidationError as PydanticValidationError
 
 from matching.worker import _DailyCap, _is_temporary, _process_one
+
+
+def _make_validation_error() -> PydanticValidationError:
+    """Return a real pydantic.ValidationError whose str() contains input values."""
+    class _M(BaseModel):
+        x: int
+
+    try:
+        _M.model_validate({"x": "SENSITIVE_CV_CONTENT"})
+    except PydanticValidationError as exc:
+        return exc
+    raise AssertionError("expected ValidationError")  # pragma: no cover
 
 
 # ---------------------------------------------------------------------------
@@ -185,6 +198,93 @@ class TestProcessOne:
             result = _process_one(conn, cap)
 
         assert result == "none"
+
+    def test_validation_error_retries(self):
+        cap = self._cap()
+        conn = MagicMock()
+        exc = _make_validation_error()
+
+        with (
+            patch("matching.worker.claim_next", return_value=(1, 1, "cv")),
+            patch("matching.worker.build_cv_profile", side_effect=exc),
+            patch("matching.worker.release_for_retry", return_value=True) as mock_rel,
+        ):
+            result = _process_one(conn, cap)
+
+        assert result == "retry"
+        mock_rel.assert_called_once_with(conn, 1, 1)
+
+    def test_validation_error_exhausted_saves_failed(self):
+        cap = self._cap()
+        conn = MagicMock()
+        exc = _make_validation_error()
+
+        with (
+            patch("matching.worker.claim_next", return_value=(1, 3, "cv")),
+            patch("matching.worker.build_cv_profile", side_effect=exc),
+            patch("matching.worker.save_failed", return_value=True) as mock_fail,
+        ):
+            result = _process_one(conn, cap)
+
+        assert result == "done"
+        reason = mock_fail.call_args[0][4]
+        assert reason == "ValidationError"
+        assert "SENSITIVE_CV_CONTENT" not in reason
+
+    def test_value_error_reason_is_fixed_string(self):
+        cap = self._cap()
+        conn = MagicMock()
+
+        with (
+            patch("matching.worker.claim_next", return_value=(1, 1, "cv")),
+            patch("matching.worker.build_cv_profile", side_effect=ValueError("SENSITIVE: some cv content")),
+            patch("matching.worker.save_failed", return_value=True) as mock_fail,
+        ):
+            _process_one(conn, cap)
+
+        reason = mock_fail.call_args[0][4]
+        assert reason == "invalid CV text: empty or too long"
+        assert "SENSITIVE" not in reason
+
+
+# ---------------------------------------------------------------------------
+# Unit: run() — backoff growth
+# ---------------------------------------------------------------------------
+
+
+class TestRun:
+    def test_backoff_grows_on_consecutive_retries(self):
+        """Backoff should double each retry: 30 s → 60 s, not stay at 30 s."""
+        import matching.worker as w
+
+        call_count = [0]
+        sleep_durations = []
+
+        def mock_process(conn, cap):
+            call_count[0] += 1
+            if call_count[0] <= 2:
+                return "retry"
+            w._stop = True  # stop the loop after 3rd call
+            return "done"
+
+        def mock_sleep(seconds):
+            sleep_durations.append(seconds)
+
+        saved = w._stop
+        w._stop = False
+        try:
+            with (
+                patch("matching.worker._process_one", side_effect=mock_process),
+                patch("matching.worker._interruptible_sleep", side_effect=mock_sleep),
+                patch("matching.worker.reset_stuck"),
+                patch("matching.worker.signal"),
+            ):
+                w.run(MagicMock(), _DailyCap(100), once=False, poll_interval=5)
+        finally:
+            w._stop = saved
+
+        # First retry → sleep 30; second retry → sleep 60 (not 30 again).
+        assert sleep_durations == [30, 60]
 
 
 # ---------------------------------------------------------------------------
