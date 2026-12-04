@@ -5,10 +5,7 @@ the matching worker (Python, `matching/worker.py`, a separate process) builds th
 `matching.cv_extract.build_cv_profile`. They only talk through the `cvs` table
 (`migrations/002_cvs.sql`).
 
-> **Status: proposal.** Agreed: Option A (worker polls the database), statuses
-> `pending` / `processing` / `done` / `failed`, `profile_model TEXT`, 30 000 character limit,
-> PDF not stored, contacts redacted by the worker. Column names other than `profile_model` and
-> the SQL below are proposals for Alicja to confirm.
+> **Status: confirmed.** Worker polls the database. Statuses: `pending` / `processing` / `done` / `failed`. Column names as in this document.
 
 ## Table `cvs`
 
@@ -128,5 +125,6 @@ WHERE profile_status = 'processing'
 ## Deployment (#8)
 
 The worker is a separate long-running process next to the API, with the same `DATABASE_URL`
-and with `GEMINI_API_KEY` / `GEMINI_MODEL`. Migrations `002_cvs` (API, #18) and
-`003_job_requirements` (worker, #17) must be applied before both start.
+and with `GEMINI_API_KEY` / `GEMINI_MODEL`. Migration `002_cvs` (#18) must be applied before the API and worker start.
+`003_job_requirements` (#44) and `004_skill_embeddings` (#46) add job matching
+features and are independent of CV processing.
