@@ -140,6 +140,49 @@ Saves results incrementally to `matching/cv_test_results.json`.
 
 `level` is one of `native / fluent / good / basic`, or `null` if not stated in the CV.
 
+---
+
+## CV worker
+
+Polls the database for pending CVs and builds their skills profiles.
+
+### Run
+
+```bash
+python -m matching.worker
+```
+
+Options:
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--once` | — | Process at most one CV and exit (useful for testing or scheduled runs) |
+| `--poll-interval SECONDS` | `5` | Seconds to wait when the queue is empty |
+
+### Configuration
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DATABASE_URL` | yes | — | PostgreSQL connection string |
+| `GEMINI_API_KEY` | yes | — | Gemini API key |
+| `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Model to use |
+| `WORKER_MAX_REQUESTS_PER_DAY` | no | `15` | Daily Gemini request cap (the free tier allows 20/day, shared with job ad extraction) |
+
+### Behaviour
+
+1. On startup: resets any CVs stuck in `processing` for more than 10 minutes — back to `pending` if attempts < 3, otherwise `failed`.
+2. Claims the oldest `pending` CV (`FOR UPDATE SKIP LOCKED`, safe to run multiple workers in parallel).
+3. Calls `build_cv_profile(text)` — redacts contacts, calls Gemini, normalises skills.
+4. Writes the result back to the `cvs` table.
+
+**Error handling:**
+
+- `ValueError` (empty or oversized CV text): permanent failure, no retry.
+- Gemini server errors (5xx), rate limits (429), or transport errors: CV released back to `pending`, exponential backoff (30 s → 60 s → max 5 min). After 3 attempts: permanent failure.
+- Any other exception: permanent failure — only the exception class name is saved, never CV text.
+
+If a CV is deleted while being processed, the result is silently dropped. The worker never inserts rows.
+
 ### Skill matching results
 
 Tested on 5 fictional CVs covering junior dev, senior data scientist, DevOps, full-stack, and embedded engineer profiles.
