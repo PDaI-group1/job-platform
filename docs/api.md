@@ -17,6 +17,7 @@ A job object has exactly the fields described in [data-model.md](data-model.md).
 | POST | `/auth/login` | Log in with nickname or email |
 | POST | `/auth/logout` | 🔒 End the current session |
 | GET | `/auth/me` | 🔒 The logged-in user |
+| DELETE | `/auth/me` | 🔒 Delete the account and all of its data |
 | POST | `/cvs` | 🔒 Upload a CV as PDF; the text is extracted and queued for profiling |
 | GET | `/cvs` | 🔒 The user's CVs, newest first |
 | GET | `/cvs/:id` | 🔒 Processing status and, when done, the skills profile |
@@ -161,6 +162,14 @@ Body (JSON): `{ "nickname": "maija_e", "password": "…" }`. `nickname` may also
 
 🔒 **200** `{ "user": { "id", "nickname", "email", "created_at" } }`. Use it on page load to
 check whether a saved token is still valid; **401** means the user has to log in again.
+
+### DELETE /auth/me
+
+🔒 Deletes the account and everything that belongs to it: sessions, CVs with their profiles and
+matches, and applications (#26). Body (JSON): `{ "password": "…" }`, asked again so that a
+session token alone is not enough. **204**; **400** without a password; **401**
+`invalid_credentials` for a wrong password. What is stored and deleted:
+[privacy.md](privacy.md).
 
 ## CVs
 

@@ -11,6 +11,8 @@ import {
   create_session_token,
   delete_expired_sessions,
   delete_session,
+  delete_user,
+  find_password_hash,
   find_user_for_login,
   insert_session,
   insert_user,
@@ -84,6 +86,21 @@ export function create_auth_router(db: db_client): Router {
 
   router.get("/auth/me", auth, (_req, res) => {
     res.json({ user: user_json(current_user(res)) });
+  });
+
+  // Deletes the account and everything that belongs to it (#26): sessions, CVs
+  // with their profiles and matches, and applications (ON DELETE CASCADE).
+  // The password is asked again, so a stolen session token is not enough.
+  router.delete("/auth/me", auth, async (req, res) => {
+    const password = read_password(read_json_body(req));
+    const user_id = current_user(res).id;
+
+    const stored = await find_password_hash(db, user_id);
+    if (!stored || !(await verify_password(password, stored))) {
+      throw new api_error(401, "invalid_credentials", "Wrong password.");
+    }
+    await delete_user(db, user_id);
+    res.status(204).end();
   });
 
   return router;
