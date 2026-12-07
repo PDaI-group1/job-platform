@@ -1,18 +1,24 @@
 import { Router, type RequestHandler } from "express";
 import multer from "multer";
-import { delete_cv, find_cv, insert_cv, type cv_row } from "../cvs/cv_repository.ts";
-import { extract_cv_text } from "../cvs/cv_text.ts";
+import { current_user, require_user } from "../auth/require_user.ts";
 import {
-  create_access_token,
-  hash_access_token,
-  read_access_token_hash,
-} from "../cvs/cv_token.ts";
+  delete_cv,
+  find_cv,
+  insert_cv,
+  list_cvs,
+  type cv_row,
+} from "../cvs/cv_repository.ts";
+import { extract_cv_text } from "../cvs/cv_text.ts";
 import type { db_client } from "../db.ts";
 import { api_error, invalid_parameter, not_found } from "../errors.ts";
 // Same BIGINT id rules as for jobs.
 import { parse_job_id as parse_id } from "../jobs/job_query.ts";
 
-export const max_pdf_bytes = 5 * 1024 * 1024;
+// 4 MB: on AWS the request goes through API Gateway to Lambda, whose request
+// limit is 6 MB, and a binary body arrives base64-encoded (a third larger).
+// A bigger PDF would be rejected by AWS before it reaches the API.
+export const max_pdf_mb = 4;
+export const max_pdf_bytes = max_pdf_mb * 1024 * 1024;
 
 // Shown to the user when the worker could not build the profile. The worker's
 // own profile_error is technical and stays in the database.
@@ -32,7 +38,7 @@ const receive_pdf: RequestHandler = (req, res, next) => {
     if (error instanceof multer.MulterError) {
       if (error.code === "LIMIT_FILE_SIZE") {
         return next(
-          new api_error(413, "file_too_large", "The PDF may be at most 5 MB.", {
+          new api_error(413, "file_too_large", `The PDF may be at most ${max_pdf_mb} MB.`, {
             max_bytes: max_pdf_bytes,
           }),
         );
@@ -59,55 +65,44 @@ function to_response(cv: cv_row) {
   };
 }
 
-export type cv_router_options = {
-  db: db_client;
-  upload_enabled: boolean;
-};
-
-export function create_cv_router({ db, upload_enabled }: cv_router_options): Router {
+// Every CV endpoint needs a logged-in user (#23); a CV belongs to the account
+// that uploaded it, and for anyone else it does not exist (404).
+export function create_cv_router(db: db_client): Router {
   const router = Router();
+  const auth = require_user(db);
 
-  router.post(
-    "/cvs",
-    (_req, _res, next) => {
-      if (!upload_enabled) {
-        return next(
-          new api_error(503, "feature_disabled", "CV upload is not enabled yet."),
-        );
-      }
-      next();
-    },
-    receive_pdf,
-    async (req, res) => {
-      if (!req.file) {
-        throw invalid_parameter("file", 'Send the PDF in the multipart field "file".');
-      }
+  router.post("/cvs", auth, receive_pdf, async (req, res) => {
+    if (!req.file) {
+      throw invalid_parameter("file", 'Send the PDF in the multipart field "file".');
+    }
 
-      // The file name and the PDF are deliberately not kept.
-      const text = await extract_cv_text(req.file.buffer);
-      const access_token = create_access_token();
-      const cv = await insert_cv(db, text, hash_access_token(access_token));
+    // The file name and the PDF are deliberately not kept.
+    const text = await extract_cv_text(req.file.buffer);
+    const cv = await insert_cv(db, current_user(res).id, text);
 
-      res.status(201).json({
-        id: cv.id,
-        access_token,
-        status: "pending",
-        text_length: cv.text_length,
-        created_at: cv.created_at,
-      });
-    },
-  );
+    res.status(201).json({
+      id: cv.id,
+      status: "pending",
+      text_length: cv.text_length,
+      created_at: cv.created_at,
+    });
+  });
 
-  router.get("/cvs/:id", async (req, res) => {
-    const id = parse_id(req.params.id);
-    const cv = await find_cv(db, id, read_access_token_hash(req));
+  router.get("/cvs", auth, async (_req, res) => {
+    const cvs = await list_cvs(db, current_user(res).id);
+    res.json({ data: cvs.map(to_response) });
+  });
+
+  router.get("/cvs/:id", auth, async (req, res) => {
+    const id = parse_id(String(req.params.id));
+    const cv = await find_cv(db, id, current_user(res).id);
     if (!cv) throw not_found(`CV ${id} not found`);
     res.json(to_response(cv));
   });
 
-  router.delete("/cvs/:id", async (req, res) => {
-    const id = parse_id(req.params.id);
-    const deleted = await delete_cv(db, id, read_access_token_hash(req));
+  router.delete("/cvs/:id", auth, async (req, res) => {
+    const id = parse_id(String(req.params.id));
+    const deleted = await delete_cv(db, id, current_user(res).id);
     if (!deleted) throw not_found(`CV ${id} not found`);
     res.status(204).end();
   });

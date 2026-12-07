@@ -1,6 +1,7 @@
 # CV access before user accounts: temporary token
 
-- **Status:** Proposed — needs the team's agreement before CV upload is switched on
+- **Status:** Superseded by user accounts (#23, migration `005_users_sessions.sql`): a CV now
+  belongs to the logged-in user, and the token and `CV_UPLOAD_ENABLED` were removed
 - **Date:** 2026-11-28
 - **Related:** #18 Upload a CV, #23 Simple user accounts, #26 Let users delete their data
 

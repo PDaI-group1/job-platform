@@ -12,7 +12,7 @@ the matching worker (Python, `matching/worker.py`, a separate process) builds th
 | Column | Written by | Meaning |
 |---|---|---|
 | `id` | DB | Internal id |
-| `access_token_hash` | API | Temporary owner check until accounts (#23). The worker ignores it |
+| `user_id` | API | Owner (`users.id`, #23). Deleting the account deletes its CVs. The worker ignores it |
 | `text` | API | Extracted CV text: NFC, LF line breaks, 1–30 000 characters (code points, like Python `len`) |
 | `profile_status` | API (`pending`), worker (the rest) | `pending` → `processing` → `done` or `failed` |
 | `profile` | worker | `build_cv_profile(text).model_dump(mode="json")`; required when `done` |
@@ -107,10 +107,41 @@ WHERE profile_status = 'processing'
   AND processing_started_at < now() - $timeout::interval;
 ```
 
+## Matches (#20, #21)
+
+> **Status: proposal for Alicja** (table `cv_job_matches`, `migrations/006_cv_job_matches.sql`).
+
+After step 2 (`done`), the worker compares the CV profile with every active job that has
+extracted requirements (`job_requirements`, #17) using `matching.match.match_cv_to_job`, and
+writes all results of that CV in **one transaction**:
+
+```sql
+INSERT INTO cv_job_matches (cv_id, job_id, score, result, model)
+VALUES ($cv_id, $job_id, $score, $result_json, $model)   -- one row per job
+ON CONFLICT (cv_id, job_id) DO UPDATE
+SET score = EXCLUDED.score, result = EXCLUDED.result,
+    model = EXCLUDED.model, computed_at = now();
+
+UPDATE cvs SET matches_updated_at = now() WHERE id = $cv_id;
+```
+
+| Column | Value |
+|---|---|
+| `score` | `MatchResult.score` (0–100, or `NULL` when the job has no must-have skills) |
+| `result` | `MatchResult.model_dump(mode="json")`: `score`, `note`, `must_have`, `nice_to_have`, `languages` |
+| `model` | the embedding model used for the comparison |
+
+- `matches_updated_at` tells the API that the list is complete; until then it reports `pending`.
+- **The CV was deleted meanwhile:** the `INSERT` fails with a foreign key error (`23503`);
+  roll back and drop the results, like "0 rows updated" above.
+- Jobs whose requirements change later can be re-matched with the same `INSERT … ON CONFLICT`.
+- Matching runs no LLM call: it does not use the Gemini quota.
+
 ## What the API shows
 
 `GET /cvs/:id` (see [api.md](api.md#cvs)) returns `status`, `profile` only when `done`, and for
 `failed` a fixed, user-friendly message instead of `profile_error`. `profile_model` is internal.
+`GET /cvs/:id/matches` and `GET /jobs/:id/match` read `cv_job_matches`.
 
 ## Privacy
 
@@ -119,8 +150,8 @@ WHERE profile_status = 'processing'
 - Before calling Gemini the worker removes email addresses and phone numbers
   (`matching/privacy.py`). Names and the rest of the text are sent to the Gemini API.
 - Skill normalisation runs locally (sentence-transformers) and sends nothing out.
-- Deleting a CV removes the row: text, profile, model and error. Text already sent to Gemini
-  cannot be recalled from our side.
+- Deleting a CV removes the row: text, profile, model, error and its matches. Text already sent
+  to Gemini cannot be recalled from our side. Deleting the account removes all of its CVs.
 
 ## Deployment (#8)
 

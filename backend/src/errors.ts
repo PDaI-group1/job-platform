@@ -4,14 +4,15 @@ export type error_code =
   | "bad_request"
   | "invalid_parameter"
   | "unauthorized"
+  | "invalid_credentials"
   | "not_found"
+  | "already_exists"
   | "file_too_large"
   | "unsupported_file_type"
   | "invalid_pdf"
   | "cv_no_text"
   | "cv_text_too_long"
   | "internal_error"
-  | "feature_disabled"
   | "service_unavailable";
 
 export type error_body = {
