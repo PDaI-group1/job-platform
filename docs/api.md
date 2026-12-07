@@ -110,11 +110,11 @@ together is described in [cv-processing.md](cv-processing.md).
 
 > **Upload is off by default** (`CV_UPLOAD_ENABLED=false`) until the temporary access token is
 > agreed: [decisions/cv-temporary-access-token.md](decisions/cv-temporary-access-token.md).
-> The 5 MB limit, the `X-CV-Token` header and the polling interval are proposals.
+> The `X-CV-Token` header and the polling interval are proposals.
 
 ### POST /cvs
 
-`multipart/form-data` with exactly one field, `file`: the PDF, at most 5 MB.
+`multipart/form-data` with exactly one field, `file`: the PDF, at most 4 MB (the AWS request limit, see `max_pdf_mb` in `cv_routes.ts`).
 
 **Response 201:**
 
@@ -137,7 +137,7 @@ between paragraphs are not kept. A PDF is rejected before anything is stored whe
 | Status | `code` | When |
 |---|---|---|
 | 400 | `invalid_parameter` | No file, more than one file, other form fields, or a field other than `file` |
-| 413 | `file_too_large` | The file is larger than 5 MB (`details.max_bytes`) |
+| 413 | `file_too_large` | The file is larger than 4 MB (`details.max_bytes`) |
 | 415 | `unsupported_file_type` | The file is not a PDF (checked by content, not by name) |
 | 422 | `invalid_pdf` | The PDF is damaged or password-protected |
 | 422 | `cv_no_text` | No text could be extracted, e.g. a scanned document |

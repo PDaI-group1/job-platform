@@ -12,7 +12,11 @@ import { api_error, invalid_parameter, not_found } from "../errors.ts";
 // Same BIGINT id rules as for jobs.
 import { parse_job_id as parse_id } from "../jobs/job_query.ts";
 
-export const max_pdf_bytes = 5 * 1024 * 1024;
+// 4 MB: on AWS the request goes through API Gateway to Lambda, whose request
+// limit is 6 MB, and a binary body arrives base64-encoded (a third larger).
+// A bigger PDF would be rejected by AWS before it reaches the API.
+export const max_pdf_mb = 4;
+export const max_pdf_bytes = max_pdf_mb * 1024 * 1024;
 
 // Shown to the user when the worker could not build the profile. The worker's
 // own profile_error is technical and stays in the database.
@@ -32,7 +36,7 @@ const receive_pdf: RequestHandler = (req, res, next) => {
     if (error instanceof multer.MulterError) {
       if (error.code === "LIMIT_FILE_SIZE") {
         return next(
-          new api_error(413, "file_too_large", "The PDF may be at most 5 MB.", {
+          new api_error(413, "file_too_large", `The PDF may be at most ${max_pdf_mb} MB.`, {
             max_bytes: max_pdf_bytes,
           }),
         );

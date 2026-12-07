@@ -62,7 +62,7 @@ describe("POST /cvs validation", () => {
     expect(field.status).toBe(400);
   });
 
-  it("rejects files over 5 MB with 413", async () => {
+  it("rejects files over 4 MB with 413", async () => {
     const big = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(max_pdf_bytes)]);
     const res = await request(app).post("/cvs").attach("file", big, pdf_type);
     expect(res.status).toBe(413);
