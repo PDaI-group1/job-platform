@@ -47,14 +47,18 @@ Saves results incrementally to `matching/test_results.json` — safe to re-run a
 
 ```json
 {
-  "must_have_skills": ["Python", "Terraform", "CI/CD"],
-  "nice_to_have_skills": ["Java"],
+  "must_have_skills": [["Python"], ["Terraform", "Bicep"], ["CI/CD"]],
+  "nice_to_have_skills": [["Java", "Kotlin"]],
   "seniority": "senior",
-  "required_languages": ["Finnish", "English"]
+  "required_languages": [
+    {"code": "fi", "requirement": "required"},
+    {"code": "en", "requirement": "advantage"}
+  ]
 }
 ```
 
-`seniority` is one of `junior / mid / senior / lead`, or `null` if not stated.
+Each skill entry is a list of acceptable alternatives for one requirement.
+`seniority` is one of `junior / mid / senior / lead / intern`, or `null` if not stated.
 
 ## Test results
 
@@ -62,27 +66,28 @@ Tested on 10 real Finnish job ads from Greenhouse, Lever, and Teamtailor ATS fee
 
 | Ad | Source | Seniority | Must-have | Nice-to-have | Languages |
 |----|--------|-----------|-----------|--------------|-----------|
-| 001 AI Architect | Greenhouse | senior | 11 | 2 | Finnish, English |
-| 002 Cloud Engineer AWS/Azure | Greenhouse | senior | 6 | 2 | Finnish, English |
-| 003 AI Full-Stack Developer | Greenhouse | senior | 4 | 4 | — |
-| 004 Principal Engineer Platform | Greenhouse | lead | 5 | 4 | — |
-| 005 Senior ML Biosignal Scientist | Greenhouse | senior | 13 | 3 | — |
-| 006 Internal Communications (trainee) | Greenhouse | junior | 2 | 2 | — |
-| 007 Engineering Manager Chat | Greenhouse | lead | 3 | 4 | — |
-| 008 Senior Design Verification Engineer | Lever | senior | 11 | 1 | — |
-| 009 Member of Technical Staff Data Science | Lever | senior | 14 | 3 | — |
-| 010 Senior Cloud DevOps Engineer | Teamtailor | senior | 4 | 1 | English |
+| 001 AI Architect | Greenhouse | senior | 8 | 2 | fi (required), en (required) |
+| 002 Cloud Engineer AWS/Azure | Greenhouse | senior | 4 | 1 | fi (required), en (required) |
+| 003 AI Full-Stack Developer | Greenhouse | senior | 2 | 4 | en (required), fi (advantage) |
+| 004 Principal Engineer Platform | Greenhouse | senior | 0 | 1 | — |
+| 005 Senior ML Biosignal Scientist | Greenhouse | senior | 3 | 1 | — |
+| 006 Internal Communications (trainee) | Greenhouse | intern | 0 | 2 | — |
+| 007 Engineering Manager Chat | Greenhouse | senior | 4 | 3 | — |
+| 008 Senior Design Verification Engineer | Lever | senior | 9 | 1 | — |
+| 009 Member of Technical Staff Data Science | Lever | senior | 2 | 1 | — |
+| 010 Senior Cloud DevOps Engineer | Teamtailor | senior | 3 | 2 | en (required), fi (advantage) |
 
 **10/10 ads processed successfully.**
 
+> Must-have and nice-to-have counts are requirements (groups of alternatives), not individual skill names. Lower counts than the previous schema are expected — e.g. `[NumPy, SciPy, pandas, scikit-learn]` counts as one requirement.
+
 ### Observations
 
-- **Seniority looked correct on inspection** (not measured against labels); the trainee ad was mapped to junior because the schema has no intern option.
-- **Finnish ads work correctly** — skills are extracted in the language of the ad without translation.
-- **Language detection is conservative** — only languages explicitly stated in the ad are returned. Ads that imply English without stating it return an empty list.
-- **Language output is not normalised** — ad 001 returns `["Finnish", "English"]`, ad 002 returns `["Suomi", "Englanti"]`. Downstream code should normalise to ISO 639-1 codes (`fi`, `en`).
-- **Skill granularity reflects the source ad** — a detailed ML role lists 13 tool-level skills; an engineering manager role lists 3 high-level competencies. Both are correct extractions.
-- **Finnish-language skills are extracted as they are** — ad 002 skills are full Finnish sentences rather than short labels. A normalisation step would be needed for consistent cross-ad matching.
+- **Seniority looked correct on inspection** (not measured against labels). `intern` is now a valid value — the trainee ad maps to it.
+- **Finnish ads work correctly** — the prompt asks for English skill names, so Finnish ads produce normalised labels suitable for cross-ad matching.
+- **Language detection is conservative** — only languages explicitly stated in the ad are returned. Languages are ISO 639-1 codes with a `required` / `advantage` distinction.
+- **Skill granularity reflects the source ad** — a detailed ML role lists many tool-level skills; an engineering manager role lists high-level competencies. Both are correct extractions.
+- **Ads without must-have skills return `score: null`** — ads 004 (Principal Engineer Platform) and 006 (Internal Communications trainee) require seniority, experience, or communication skills rather than named tools; the LLM correctly returns `must_have_skills: []`, which yields `score: null` with note `"not enough requirements extracted"`. These show as `-` in the score matrix.
 
 ---
 
@@ -140,6 +145,49 @@ Saves results incrementally to `matching/cv_test_results.json`.
 
 `level` is one of `native / fluent / good / basic`, or `null` if not stated in the CV.
 
+---
+
+## CV worker
+
+Polls the database for pending CVs and builds their skills profiles.
+
+### Run
+
+```bash
+python -m matching.worker
+```
+
+Options:
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--once` | — | Process at most one CV and exit (useful for testing or scheduled runs) |
+| `--poll-interval SECONDS` | `5` | Seconds to wait when the queue is empty |
+
+### Configuration
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DATABASE_URL` | yes | — | PostgreSQL connection string |
+| `GEMINI_API_KEY` | yes | — | Gemini API key |
+| `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Model to use |
+| `WORKER_MAX_REQUESTS_PER_DAY` | no | `15` | Daily Gemini request cap (the free tier allows 20/day, shared with job ad extraction) |
+
+### Behaviour
+
+1. On startup: resets any CVs stuck in `processing` for more than 10 minutes — back to `pending` if attempts < 3, otherwise `failed`.
+2. Claims the oldest `pending` CV (`FOR UPDATE SKIP LOCKED`, safe to run multiple workers in parallel).
+3. Calls `build_cv_profile(text)` — redacts contacts, calls Gemini, normalises skills.
+4. Writes the result back to the `cvs` table.
+
+**Error handling:**
+
+- `ValueError` (empty or oversized CV text): permanent failure, no retry.
+- Gemini server errors (5xx), rate limits (429), or transport errors: CV released back to `pending`, exponential backoff (30 s → 60 s → max 5 min). After 3 attempts: permanent failure.
+- Any other exception: permanent failure — only the exception class name is saved, never CV text.
+
+If a CV is deleted while being processed, the result is silently dropped. The worker never inserts rows.
+
 ### Skill matching results
 
 Tested on 5 fictional CVs covering junior dev, senior data scientist, DevOps, full-stack, and embedded engineer profiles.
@@ -148,4 +196,113 @@ Tested on 5 fictional CVs covering junior dev, senior data scientist, DevOps, fu
 
 **After adding tools from the test CVs:** 79/86 matched.
 
-> **Note:** The 79/86 figure is not representative. The skills list (`matching/data/skills_list.txt`) was expanded by reviewing the same CVs used for testing, so the number overstates real-world coverage. Fuzzy/partial matching is deferred to issue #20.
+> **Note:** The 79/86 figure is not representative. The skills list (`matching/data/skills_list.txt`) was expanded by reviewing the same CVs used for testing, so the number overstates real-world coverage.
+
+---
+
+## Matching
+
+### Entry point
+
+```python
+from matching.match import match_cv_to_job
+
+result = match_cv_to_job(profile, requirements)
+# profile: CVProfile from build_cv_profile()
+# requirements: JobRequirements from extract_requirements()
+```
+
+### Output schema
+
+```json
+{
+  "score": 85,
+  "note": null,
+  "must_have": [
+    {"skill": ["Python"],              "status": "matched", "matched_by": "Python",  "score": 1.0},
+    {"skill": ["Terraform", "Bicep"],  "status": "partial", "matched_by": "Ansible", "score": 0.61},
+    {"skill": ["COBOL"],               "status": "missing", "matched_by": null,       "score": 0.12}
+  ],
+  "nice_to_have": [
+    {"skill": ["Java", "Kotlin"], "status": "matched", "matched_by": "Java", "score": 1.0}
+  ],
+  "languages": [
+    {"code": "fi", "requirement": "required",  "cv_level": "native"},
+    {"code": "en", "requirement": "advantage", "cv_level": "fluent"}
+  ]
+}
+```
+
+`score` is 0–100, based on skills only (languages are reported separately and do not affect the score).
+`score` is `null` (and `note` is `"not enough requirements extracted"`) when `must_have_skills` is empty — the job ad did not yield extractable tool/skill requirements (e.g. a role defined by experience rather than named technologies).
+
+**Scoring:** must-haves 80 %, nice-to-haves 20 %. If there are no nice-to-haves, score is based on must-haves alone. `matched` = 1 point, `partial` = 0.5, `missing` = 0.
+
+**Matching pipeline:**
+
+1. **Alias expansion** — both CV skills and job alternatives are normalised before exact matching: `aws` → `amazon web services`, `gcp` → `google cloud platform`, `azure` → `microsoft azure`, `k8s` → `kubernetes`, `js` → `javascript`, `ts` → `typescript`, `postgres` → `postgresql`. Trailing parenthetical qualifiers are also stripped (`"Amazon Web Services (S3, EC2)"` → `"Amazon Web Services"`).
+2. **Exact match** — case-insensitive, on CV label (preferred) then raw string.
+3. **Embedding match** — `all-MiniLM-L6-v2` cosine similarity for skills that didn't match exactly. A requirement is satisfied if **any** of its alternatives matches. Thresholds: `matched` ≥ 0.75, `partial` ≥ 0.60.
+
+### Run the full matrix
+
+Matches all CVs in `cv_test_results.json` against all ads in `test_results.json` (5 × 10 = 50 pairs):
+
+```bash
+python -m matching.run_match_tests
+```
+
+Saves results to `matching/match_results.json` and prints a score table.
+
+### Score matrix (5 CVs × 10 ads)
+
+`-` = score is `null` (no must-have skills extracted from the ad).
+
+```
+CV                                   001_gr 002_gr 003_gr 004_gr 005_gr 006_gr 007_gr 008_le 009_le 010_te
+001_junior_developer_fi                10.0    0.0   40.0      -   13.0      -    0.0    0.0   40.0   27.0
+002_senior_data_scientist_en           20.0   20.0   45.0      -   53.0      -    7.0    0.0  100.0   53.0
+003_devops_engineer_en                 25.0   60.0   45.0      -   13.0      -   13.0    0.0   60.0   95.0
+004_fullstack_developer_mixed          10.0    0.0   40.0      -    0.0      -    0.0    0.0   60.0   53.0
+005_embedded_engineer_en               10.0    0.0   40.0      -   13.0      -    0.0    9.0   40.0   27.0
+```
+
+Ads 004 (Principal Engineer Platform) and 006 (Internal Communications trainee) have no must-have skill requirements — experience- and communication-based roles that the LLM correctly returns with `must_have_skills: []`.
+
+Notable results: DevOps CV scores 95 against the Senior Cloud DevOps ad (010) and 60 against Cloud Engineer AWS/Azure (002). Data Scientist CV scores 100 against the Data Science ad (009). Junior and embedded CVs score low across the board, as expected.
+
+### Threshold reasoning
+
+`PARTIAL_THRESHOLD` was raised from 0.50 to 0.60 based on the 50-pair run:
+
+| Pair | Similarity | Verdict |
+|------|-----------|---------|
+| IaC ~ I2C | 0.54 | false partial at 0.50 → correctly missing at 0.60 |
+| Java ~ C++ | 0.51 | false partial at 0.50 → correctly missing at 0.60 |
+| GitHub Copilot ~ Git | 0.57 | false partial at 0.50 → correctly missing at 0.60 |
+| AWS SageMaker ~ Amazon Web Services | 0.67 | true near-miss — partial at both thresholds |
+| Azure OpenAI ~ Microsoft Azure | 0.75 | true near-miss — matched at both thresholds |
+
+The threshold is still provisional and will be validated against the labelled evaluation set (#22).
+
+### Embedding cache (pgvector)
+
+Embeddings are cached in the `skill_embeddings` PostgreSQL table (requires migration 004 and the `pgvector` extension). Each unique skill text is encoded once per model and reused on subsequent calls, keeping latency low for repeated runs.
+
+Apply the migration:
+
+```bash
+docker compose exec db psql -U jobplatform-admin -d jobplatform-db -f /migrations/004_skill_embeddings.sql
+```
+
+On a fresh Docker volume the migration is applied automatically by `docker/init-db.sh`.
+
+If `DATABASE_URL` is not set or the table is unavailable, `embed()` falls back to an in-memory dict with a one-time warning — matching always works, DB cache is optional.
+
+### Limitations
+
+- **Scores are not calibrated.** The 0–100 scale is relative within a single run; a score of 60 from one ad is not directly comparable to 60 from another ad with a different number of requirements.
+- **Thresholds are provisional** (`PARTIAL_THRESHOLD = 0.60`, `MATCH_THRESHOLD = 0.75`). Will be tuned against labelled pairs in #22.
+- **Alias table is small.** Only 7 abbreviations are covered. Domain-specific shorthands (e.g. `tf` for Terraform, `k8` for Kubernetes) are not yet handled and fall through to embedding match.
+- **Languages are not scored.** Language requirements appear in the output but do not affect the numeric score. A CV missing a required Finnish language will still show a high score if skills match.
+- **No seniority scoring.** Seniority is extracted from the ad but not compared against CV experience.

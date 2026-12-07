@@ -12,17 +12,14 @@ by sentence-transformers in ~/.cache/torch/sentence_transformers/.
 from __future__ import annotations
 
 import csv
-from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from sentence_transformers import SentenceTransformer
-from sentence_transformers.util import cos_sim
 
 from matching.cv_schemas import SkillMatch
+from matching.embeddings import cos_sim_matrix, embed
 
 _DEFAULT_SKILLS_FILE = Path(__file__).parent / "data" / "skills_list.txt"
-_MODEL_NAME = "all-MiniLM-L6-v2"
 _SIMILARITY_THRESHOLD = 0.75
 
 
@@ -44,11 +41,6 @@ def load_skills(path: Path | None = None) -> list[str]:
     else:
         lines = path.read_text(encoding="utf-8").splitlines()
         return [line.strip() for line in lines if line.strip() and not line.startswith("#")]
-
-
-@lru_cache(maxsize=1)
-def _get_model() -> SentenceTransformer:
-    return SentenceTransformer(_MODEL_NAME)
 
 
 def normalise_skills(
@@ -74,12 +66,11 @@ def normalise_skills(
         return []
 
     known_labels = load_skills(skills_path)
-    model = _get_model()
 
-    skill_vecs = model.encode(skills, convert_to_tensor=True, show_progress_bar=False)
-    label_vecs = model.encode(known_labels, convert_to_tensor=True, show_progress_bar=False)
+    skill_vecs = embed(skills)
+    label_vecs = embed(known_labels)
 
-    similarities = cos_sim(skill_vecs, label_vecs).numpy()
+    similarities = cos_sim_matrix(skill_vecs, label_vecs)
 
     seen: dict[str, SkillMatch] = {}
     for i, raw in enumerate(skills):

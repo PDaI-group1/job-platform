@@ -5,7 +5,7 @@ Usage:
     python -m matching.cv_extract <path-to-cv.txt>
 
 Requires GEMINI_API_KEY in .env or environment.
-Model is read from GEMINI_MODEL env var (default: gemini-3.5-flash-lite).
+Model is read from GEMINI_MODEL env var.
 """
 
 import json

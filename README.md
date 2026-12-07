@@ -54,6 +54,22 @@ Endpoints are described in [docs/api.md](docs/api.md).
 | npm run lint | Oxlint |
 | npm test | Unit and API tests; tests that need the database run only when _DATABASE_URL_ is set |
 
+The tests for accounts and CVs write to the database, so they run only against a separate test
+database (_TEST_DATABASE_URL_, whose name must contain "test") or in CI. One-time setup with Docker
+(bash; applies every migration in order and the seed):
+
+```
+docker compose exec db psql -U jobplatform-admin -d postgres -c "CREATE DATABASE jobplatform_test"
+docker compose exec db sh -c 'for f in /migrations/*.sql /seeds/*.sql; do psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d jobplatform_test -f "$f"; done'
+```
+
+Then set _TEST_DATABASE_URL_ in _.env_ (see _.env.example_). After pulling a new migration, run
+it the same way, e.g. _-f /migrations/005_users_sessions.sql_; the migrations can be run twice.
+
+New migrations are applied automatically only to an empty volume. To add one to an existing
+local database without losing data:
+_docker compose exec db psql -U jobplatform-admin -d jobplatform-db -f /migrations/005_users_sessions.sql_
+
 On Windows, if every test file fails with _Cannot read properties of undefined (reading 'config')_,
 the terminal opened the folder with a lowercase drive letter (_d:\\..._). Vitest then loads itself twice.
 Run the tests from PowerShell or after _cd D:\\Workfield\\job-platform\\backend_ with an uppercase letter.
