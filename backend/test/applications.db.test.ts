@@ -58,13 +58,13 @@ describe.skipIf(!test_database_url)("applications", () => {
   it("moves an application through the statuses with a note (#25)", async () => {
     await put(job_ids[0]!);
 
-    const applied = await put(job_ids[0]!, { status: "applied", note: "  Sent CV and cover letter  " });
+    const applied = await put(job_ids[0]!, { status: "applied", note: "  Lähetetty CV ja saatekirje ✓  " });
     expect(applied.status).toBe(200);
-    expect(applied.body).toMatchObject({ status: "applied", note: "Sent CV and cover letter" });
+    expect(applied.body).toMatchObject({ status: "applied", note: "Lähetetty CV ja saatekirje ✓" });
 
     // Changing only the status keeps the note.
     const interview = await put(job_ids[0]!, { status: "interview" });
-    expect(interview.body).toMatchObject({ status: "interview", note: "Sent CV and cover letter" });
+    expect(interview.body).toMatchObject({ status: "interview", note: "Lähetetty CV ja saatekirje ✓" });
 
     // null clears the note.
     const cleared = await put(job_ids[0]!, { note: null });
