@@ -109,7 +109,7 @@ WHERE profile_status = 'processing'
 
 ## Matches (#20, #21)
 
-> **Status: proposal for Alicja** (table `cv_job_matches`, `migrations/006_cv_job_matches.sql`).
+> **Status: confirmed.** Table `cv_job_matches` (`migrations/006_cv_job_matches.sql`), job requirements (`migrations/003_job_requirements.sql`), worker integration (`matching/worker.py`), and enrich script (`matching/enrich_jobs.py`) are all implemented.
 
 After step 2 (`done`), the worker compares the CV profile with every active job that has
 extracted requirements (`job_requirements`, #17) using `matching.match.match_cv_to_job`, and
