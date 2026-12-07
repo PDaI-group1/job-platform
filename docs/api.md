@@ -21,6 +21,8 @@ A job object has exactly the fields described in [data-model.md](data-model.md).
 | GET | `/cvs` | 🔒 The user's CVs, newest first |
 | GET | `/cvs/:id` | 🔒 Processing status and, when done, the skills profile |
 | DELETE | `/cvs/:id` | 🔒 Delete a CV with its text and profile |
+| GET | `/cvs/:id/matches` | 🔒 How well the CV fits each job, best first |
+| GET | `/jobs/:id/match` | 🔒 How well the user's newest CV fits one job |
 
 🔒 needs a logged-in user: header `Authorization: Bearer <token>` (see [Accounts](#accounts)).
 
@@ -242,6 +244,66 @@ worker is still processing the CV.
 | 400 | `invalid_parameter` | `id` is not a positive integer |
 | 401 | `unauthorized` | Not logged in, or the session expired |
 | 404 | `not_found` | No CV with this `id`, or it belongs to another user |
+
+## Matches
+
+How well a CV fits jobs (#21). The matching worker computes them after the CV profile is done
+(see [cv-processing.md](cv-processing.md#matches-20-21)); the API only reads them. Only active
+jobs are listed.
+
+`status` describes where the matches are:
+
+| `status` | Meaning |
+|---|---|
+| `no_cv` | (`/jobs/:id/match` only) the user has not uploaded a CV |
+| `waiting_for_profile` | the CV is `pending` or `processing` |
+| `profile_failed` | the CV could not be analysed, so there are no matches |
+| `pending` | the profile is done, the matches are being computed |
+| `ready` | the matches are computed; a job may still have no match (no extracted requirements) |
+
+### GET /cvs/:id/matches
+
+🔒 Query: `page`, `page_size` as for `GET /jobs`. Best score first; jobs without a score last.
+
+```json
+{
+  "status": "ready",
+  "data": [
+    {
+      "job": { "id": 3, "title": "DevOps Engineer", "company_name": "Arctic Cloud Oy", "location": "Espoo",
+               "remote_type": "hybrid", "employment_type": "full_time", "url": "https://…",
+               "published_at": "2026-12-04T08:00:00+00:00" },
+      "score": 85.5,
+      "note": null,
+      "computed_at": "2026-12-07T10:20:00.000Z"
+    }
+  ],
+  "pagination": { "page": 1, "page_size": 20, "total": 1, "total_pages": 1 }
+}
+```
+
+### GET /jobs/:id/match
+
+🔒 The user's **newest** CV against one job, for the job details page.
+
+```json
+{
+  "status": "ready",
+  "cv_id": 12,
+  "match": {
+    "score": 72,
+    "note": null,
+    "must_have": [{ "skill": ["Python"], "status": "matched", "matched_by": "Python", "score": 1 }],
+    "nice_to_have": [{ "skill": ["Java"], "status": "missing", "matched_by": null, "score": 0.45 }],
+    "languages": [{ "code": "en", "requirement": "required", "cv_level": "good" }],
+    "computed_at": "2026-12-07T10:20:00.000Z"
+  }
+}
+```
+
+`match` is `null` until the match exists. `score` is `null` (with `note`) when the job ad has no
+must-have skills. Skill `status`: `matched`, `partial` or `missing`; a missing **must-have** is
+the important one to show. **404** if the job does not exist.
 
 ## Value formats
 
