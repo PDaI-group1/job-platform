@@ -100,6 +100,32 @@ class TestSaveMatchesForCv:
         rows = conn.executemany.call_args[0][1]
         assert rows[0][2] is None
 
+    def test_generic_error_rolls_back_and_reraises(self):
+        conn = MagicMock()
+        conn.executemany.side_effect = RuntimeError("unexpected")
+
+        with pytest.raises(RuntimeError):
+            with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
+                save_matches_for_cv(conn, 1, _empty_profile(), [(1, _empty_reqs())])
+
+        conn.rollback.assert_called_once()
+
+    def test_connection_usable_after_error(self):
+        """After rollback, the connection is reusable for the next call."""
+        conn = MagicMock()
+        conn.executemany.side_effect = RuntimeError("db error")
+
+        with pytest.raises(RuntimeError):
+            with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
+                save_matches_for_cv(conn, 1, _empty_profile(), [(1, _empty_reqs())])
+
+        conn.rollback.assert_called_once()
+        # Reset — connection is clean after rollback.
+        conn.executemany.side_effect = None
+        with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
+            result = save_matches_for_cv(conn, 2, _empty_profile(), [(1, _empty_reqs())])
+        assert result is True
+
 
 # ---------------------------------------------------------------------------
 # Unit: save_match_for_job
@@ -132,6 +158,16 @@ class TestSaveMatchForJob:
         assert n == 0
         conn.executemany.assert_not_called()
         conn.commit.assert_not_called()
+
+    def test_generic_error_rolls_back_and_reraises(self):
+        conn = MagicMock()
+        conn.executemany.side_effect = RuntimeError("unexpected")
+
+        with pytest.raises(RuntimeError):
+            with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
+                save_match_for_job(conn, 1, _empty_reqs(), [(1, _empty_profile())])
+
+        conn.rollback.assert_called_once()
 
 
 # ---------------------------------------------------------------------------

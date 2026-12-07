@@ -107,8 +107,11 @@ class _DailyCap:
         self._count += 1
 
 
-def _run_matching(conn: psycopg.Connection, cv_id: int, profile: CVProfile) -> None:
-    """Compute and store matches for one freshly-processed CV. Never raises."""
+def _run_matching(conn: psycopg.Connection, cv_id: int, profile: CVProfile) -> bool:
+    """Compute and store matches for one freshly-processed CV. Never raises.
+
+    Returns True on success (or CV deleted), False if an exception was caught.
+    """
     try:
         t0 = time.monotonic()
         jobs = load_job_requirements(conn)
@@ -118,24 +121,33 @@ def _run_matching(conn: psycopg.Connection, cv_id: int, profile: CVProfile) -> N
             _log.info("CV %d: matched against %d jobs (%d ms)", cv_id, len(jobs), elapsed)
         else:
             _log.info("CV %d: row gone during matching, dropped", cv_id)
+        return True
     except Exception as exc:  # noqa: BLE001
+        conn.rollback()
         _log.warning(
             "CV %d: matching failed (%s); matches_updated_at stays NULL",
             cv_id,
             type(exc).__name__,
         )
+        return False
 
 
-def _match_pending_cv(conn: psycopg.Connection) -> None:
-    """Pick one done CV without matches and compute matches for it. Never raises."""
+def _match_pending_cv(conn: psycopg.Connection, skipped: set[int]) -> None:
+    """Pick one done CV without matches and compute matches for it. Never raises.
+
+    CVs that repeatedly fail (invalid profile or exception) are added to
+    *skipped* and excluded from future queries during this worker run.
+    """
     try:
         row = conn.execute(
             """
             SELECT id, profile FROM cvs
             WHERE profile_status = 'done' AND matches_updated_at IS NULL
+            AND NOT (id = ANY(%s))
             ORDER BY profile_updated_at
             LIMIT 1
-            """
+            """,
+            (list(skipped),),
         ).fetchone()
         if row is None:
             return
@@ -143,14 +155,19 @@ def _match_pending_cv(conn: psycopg.Connection) -> None:
         try:
             profile = CVProfile.model_validate(profile_data)
         except Exception as exc:  # noqa: BLE001
+            conn.rollback()
             _log.warning(
                 "CV %d: invalid profile, skipping pending match (%s)",
                 cv_id,
                 type(exc).__name__,
             )
+            skipped.add(cv_id)
             return
-        _run_matching(conn, cv_id, profile)
+        ok = _run_matching(conn, cv_id, profile)
+        if not ok:
+            skipped.add(cv_id)
     except Exception as exc:  # noqa: BLE001
+        conn.rollback()
         _log.warning("_match_pending_cv: unexpected error (%s)", type(exc).__name__)
 
 
@@ -260,6 +277,7 @@ def run(
         _process_one(conn, cap)
         return
 
+    skipped: set[int] = set()
     backoff = 0
     while not _stop:
         if backoff > 0:
@@ -267,7 +285,7 @@ def run(
             if _stop:
                 break
 
-        _match_pending_cv(conn)
+        _match_pending_cv(conn, skipped)
         result = _process_one(conn, cap)
 
         if result == "retry":

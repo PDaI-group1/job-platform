@@ -82,6 +82,9 @@ def save_matches_for_cv(
     except psycopg.errors.ForeignKeyViolation:
         conn.rollback()
         return False
+    except Exception:
+        conn.rollback()
+        raise
 
 
 def save_match_for_job(
@@ -105,9 +108,13 @@ def save_match_for_job(
         )
     if not match_rows:
         return 0
-    conn.executemany(_UPSERT_SQL, match_rows)
-    conn.commit()
-    return len(match_rows)
+    try:
+        conn.executemany(_UPSERT_SQL, match_rows)
+        conn.commit()
+        return len(match_rows)
+    except Exception:
+        conn.rollback()
+        raise
 
 
 def load_done_cvs(conn: psycopg.Connection) -> list[tuple[int, CVProfile]]:
