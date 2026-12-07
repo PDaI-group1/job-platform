@@ -12,7 +12,7 @@ the matching worker (Python, `matching/worker.py`, a separate process) builds th
 | Column | Written by | Meaning |
 |---|---|---|
 | `id` | DB | Internal id |
-| `access_token_hash` | API | Temporary owner check until accounts (#23). The worker ignores it |
+| `user_id` | API | Owner (`users.id`, #23). Deleting the account deletes its CVs. The worker ignores it |
 | `text` | API | Extracted CV text: NFC, LF line breaks, 1–30 000 characters (code points, like Python `len`) |
 | `profile_status` | API (`pending`), worker (the rest) | `pending` → `processing` → `done` or `failed` |
 | `profile` | worker | `build_cv_profile(text).model_dump(mode="json")`; required when `done` |

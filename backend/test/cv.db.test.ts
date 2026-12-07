@@ -1,36 +1,31 @@
-// CV flow against a real PostgreSQL with migrations 001 and 002, plus a
-// simulated worker (test/helpers/worker.ts, SQL from docs/cv-processing.md).
-// These tests write and delete rows in `cvs`, so they need a separate test
-// database: TEST_DATABASE_URL locally, the throwaway CI database in CI.
-import { readFileSync } from "node:fs";
+// CV flow against a real PostgreSQL with all migrations, plus a simulated
+// worker (test/helpers/worker.ts, SQL from docs/cv-processing.md).
+// These tests write and delete rows, so they need a separate test database:
+// TEST_DATABASE_URL locally, the throwaway CI database in CI.
 import pg from "pg";
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { create_app } from "../src/app.ts";
 import { create_pool } from "../src/db.ts";
-import { hash_access_token } from "../src/cvs/cv_token.ts";
 import { cv_failed_message } from "../src/routes/cv_routes.ts";
+import { create_test_user, type test_user } from "./helpers/auth.ts";
+import { test_database_url, use_test_database } from "./helpers/database.ts";
 import { fictional_cv_lines, make_pdf } from "./helpers/pdf.ts";
+import { sample_profile } from "./helpers/profiles.ts";
 import { claim_cv, reset_stuck, save_failure, save_profile } from "./helpers/worker.ts";
-
-const database_url =
-  process.env.TEST_DATABASE_URL ?? (process.env.CI ? process.env.DATABASE_URL : undefined);
-
-// A real profile produced by matching/cv_extract.py for a made-up CV.
-const sample_profile = Object.values(
-  JSON.parse(
-    readFileSync(new URL("../../matching/cv_test_results.json", import.meta.url), "utf8"),
-  ) as Record<string, unknown>,
-)[0];
 
 const pdf_type = { filename: "Maija_Esimerkki_CV.pdf", contentType: "application/pdf" };
 
-describe.skipIf(!database_url)("CV API with database and simulated worker", () => {
+describe.skipIf(!test_database_url)("CV API with database and simulated worker", () => {
   let pool: pg.Pool;
   let app: ReturnType<typeof create_app>;
+  let me: test_user;
 
-  const upload = async (lines = fictional_cv_lines) =>
-    request(app).post("/cvs").attach("file", await make_pdf([lines.join("\n")]), pdf_type);
+  const upload = async (user: test_user = me, lines = fictional_cv_lines) =>
+    request(app)
+      .post("/cvs")
+      .set(user.auth)
+      .attach("file", await make_pdf([lines.join("\n")]), pdf_type);
 
   const row = async (id: number) =>
     (await pool.query("SELECT * FROM cvs WHERE id = $1", [id])).rows[0] as
@@ -38,31 +33,28 @@ describe.skipIf(!database_url)("CV API with database and simulated worker", () =
       | undefined;
 
   beforeAll(async () => {
-    const db_name = new URL(database_url!).pathname.slice(1);
-    if (!process.env.CI && !/test/i.test(db_name)) {
-      throw new Error(`Refusing to run CV write tests on "${db_name}": use a separate test database.`);
-    }
-    pool = create_pool(database_url!);
-    app = create_app({ db: pool, cors_origins: [], cv_upload_enabled: true });
+    pool = create_pool(use_test_database());
+    app = create_app({ db: pool, cors_origins: [] });
   });
 
-  // The simulated worker takes the oldest pending CV, so every test starts empty.
+  // The simulated worker takes the oldest pending CV, so every test starts
+  // without CVs, and with a fresh user.
   beforeEach(async () => {
     await pool.query("DELETE FROM cvs");
+    me = await create_test_user(app);
   });
 
   afterAll(async () => {
-    await pool?.query("DELETE FROM cvs");
+    await pool?.query("DELETE FROM users WHERE nickname LIKE 'test\\_%'");
     await pool?.end();
   });
 
-  it("stores the extracted text as pending and returns a one-time token", async () => {
+  it("stores the extracted text as pending for the logged-in user", async () => {
     const res = await upload();
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       id: expect.any(Number),
-      access_token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
       status: "pending",
       text_length: expect.any(Number),
       created_at: expect.any(String),
@@ -70,25 +62,30 @@ describe.skipIf(!database_url)("CV API with database and simulated worker", () =
 
     const stored = (await row(res.body.id))!;
     expect(stored.profile_status).toBe("pending");
+    expect(Number(stored.user_id)).toBe(me.id);
     // Every line is kept with its line break. Empty lines are not: in a PDF they
     // are only vertical space, not text.
     expect(stored.text).toBe(fictional_cv_lines.filter(Boolean).join("\n"));
     expect([...(stored.text as string)].length).toBe(res.body.text_length);
-    // Only the hash of the token is stored; no file name, no PDF.
-    expect(stored.access_token_hash).toBe(hash_access_token(res.body.access_token));
-    expect(Object.keys(stored).sort()).toEqual(
-      [
-        "access_token_hash", "attempts", "created_at", "id", "processing_started_at",
-        "profile", "profile_error", "profile_model", "profile_status", "profile_updated_at",
-        "text", "updated_at",
-      ].sort(),
-    );
+    // No file name, no PDF.
     expect(JSON.stringify(stored)).not.toContain("Maija_Esimerkki_CV");
+  });
+
+  it("lists only the user's own CVs, newest first", async () => {
+    const other = await create_test_user(app);
+    const first = (await upload()).body;
+    const second = (await upload()).body;
+    await upload(other);
+
+    const res = await request(app).get("/cvs").set(me.auth);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.map((cv: { id: number }) => cv.id)).toEqual([second.id, first.id]);
   });
 
   it("shows pending → processing → done and returns the profile only when done", async () => {
     const { body: created } = await upload();
-    const get = () => request(app).get(`/cvs/${created.id}`).set("X-CV-Token", created.access_token);
+    const get = () => request(app).get(`/cvs/${created.id}`).set(me.auth);
 
     const pending = await get();
     expect(pending.status).toBe(200);
@@ -113,18 +110,18 @@ describe.skipIf(!database_url)("CV API with database and simulated worker", () =
     const claim = (await claim_cv(pool))!;
     expect(await save_failure(pool, claim, "APIError 503: model overloaded", "test-model")).toBe(1);
 
-    const res = await request(app).get(`/cvs/${created.id}`).set("X-CV-Token", created.access_token);
+    const res = await request(app).get(`/cvs/${created.id}`).set(me.auth);
 
     expect(res.body).toMatchObject({ status: "failed", profile: null, error: cv_failed_message });
     expect(JSON.stringify(res.body)).not.toContain("overloaded");
   });
 
-  it("does not let another client read or delete the CV", async () => {
+  it("does not let another user read or delete the CV", async () => {
     const { body: mine } = await upload();
-    const { body: other } = await upload();
+    const other = await create_test_user(app);
 
-    const read = await request(app).get(`/cvs/${mine.id}`).set("X-CV-Token", other.access_token);
-    const del = await request(app).delete(`/cvs/${mine.id}`).set("X-CV-Token", other.access_token);
+    const read = await request(app).get(`/cvs/${mine.id}`).set(other.auth);
+    const del = await request(app).delete(`/cvs/${mine.id}`).set(other.auth);
 
     expect(read.status).toBe(404);
     expect(del.status).toBe(404);
@@ -133,19 +130,18 @@ describe.skipIf(!database_url)("CV API with database and simulated worker", () =
 
   it("deletes the CV completely", async () => {
     const { body: created } = await upload();
-    const auth = { "X-CV-Token": created.access_token };
 
-    expect((await request(app).delete(`/cvs/${created.id}`).set(auth)).status).toBe(204);
+    expect((await request(app).delete(`/cvs/${created.id}`).set(me.auth)).status).toBe(204);
     expect(await row(created.id)).toBeUndefined();
-    expect((await request(app).get(`/cvs/${created.id}`).set(auth)).status).toBe(404);
-    expect((await request(app).delete(`/cvs/${created.id}`).set(auth)).status).toBe(404);
+    expect((await request(app).get(`/cvs/${created.id}`).set(me.auth)).status).toBe(404);
+    expect((await request(app).delete(`/cvs/${created.id}`).set(me.auth)).status).toBe(404);
   });
 
   it("worker drops its result when the CV was deleted during processing", async () => {
     const { body: created } = await upload();
     const claim = (await claim_cv(pool))!;
 
-    await request(app).delete(`/cvs/${created.id}`).set("X-CV-Token", created.access_token).expect(204);
+    await request(app).delete(`/cvs/${created.id}`).set(me.auth).expect(204);
 
     expect(await save_profile(pool, claim, sample_profile, "test-model")).toBe(0);
     expect(await row(created.id)).toBeUndefined();

@@ -1,6 +1,6 @@
-# Job list API
+# Job platform API
 
-REST API that serves job postings from PostgreSQL. Code lives in _backend/_.
+REST API for job postings, user accounts and CVs, backed by PostgreSQL. Code lives in _backend/_.
 
 Base URL locally: **http://localhost:3000**. All responses are JSON in _snake_case_.
 A job object has exactly the fields described in [data-model.md](data-model.md).
@@ -13,9 +13,16 @@ A job object has exactly the fields described in [data-model.md](data-model.md).
 | GET | `/jobs` | Paginated list of jobs, newest first, with search and filters |
 | GET | `/jobs/:id` | One job by internal _id_ |
 | GET | `/stats` | Catalog totals for the dashboard cards |
-| POST | `/cvs` | Upload a CV as PDF; the text is extracted and queued for profiling |
-| GET | `/cvs/:id` | Processing status and, when done, the skills profile |
-| DELETE | `/cvs/:id` | Delete a CV with its text and profile |
+| POST | `/auth/register` | Create an account and log in |
+| POST | `/auth/login` | Log in with nickname or email |
+| POST | `/auth/logout` | 🔒 End the current session |
+| GET | `/auth/me` | 🔒 The logged-in user |
+| POST | `/cvs` | 🔒 Upload a CV as PDF; the text is extracted and queued for profiling |
+| GET | `/cvs` | 🔒 The user's CVs, newest first |
+| GET | `/cvs/:id` | 🔒 Processing status and, when done, the skills profile |
+| DELETE | `/cvs/:id` | 🔒 Delete a CV with its text and profile |
+
+🔒 needs a logged-in user: header `Authorization: Bearer <token>` (see [Accounts](#accounts)).
 
 ### GET /health
 
@@ -102,15 +109,61 @@ search results is `pagination.total` of `GET /jobs`. Query parameters are ignore
 
 Errors: `503` / `500` as for the other endpoints.
 
+## Accounts
+
+Simple user accounts (#23). A session is a random token that the client sends as
+`Authorization: Bearer <token>`. Only its SHA-256 is stored, and passwords only as scrypt
+hashes. A session lasts 30 days; logging out ends it.
+
+| Field | Rule |
+|---|---|
+| `nickname` | 3–30 characters: letters, digits, `_`, `.`, `-`; unique ignoring case |
+| `email` | a valid email address, at most 254 characters; unique ignoring case |
+| `password` | 8–128 characters |
+
+### POST /auth/register
+
+Body (JSON): `{ "nickname": "maija_e", "email": "maija@example.com", "password": "…" }`
+
+**Response 201** (the user is logged in at once):
+
+```json
+{
+  "user": { "id": 7, "nickname": "maija_e", "email": "maija@example.com", "created_at": "2026-12-07T10:00:00.000Z" },
+  "token": "q2Xb…43 characters…",
+  "expires_at": "2027-01-06T10:00:00.000Z"
+}
+```
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `invalid_parameter` | A field is missing or breaks the rules; `details.parameter` names it |
+| 409 | `already_exists` | Nickname or email is taken; `details.parameter` says which |
+
+### POST /auth/login
+
+Body (JSON): `{ "nickname": "maija_e", "password": "…" }`. `nickname` may also be the email.
+
+**Response 200:** the same shape as for register. Wrong nickname or password: **401**
+`invalid_credentials`, with the same message in both cases.
+
+### POST /auth/logout
+
+🔒 Ends the session of the token that was sent. **204**.
+
+### GET /auth/me
+
+🔒 **200** `{ "user": { "id", "nickname", "email", "created_at" } }`. Use it on page load to
+check whether a saved token is still valid; **401** means the user has to log in again.
+
 ## CVs
 
-Upload a CV (#18). The API extracts the text from the PDF and stores only the text; the PDF and
-its file name are not kept. A separate worker builds the skills profile; how the two work
-together is described in [cv-processing.md](cv-processing.md).
+Upload a CV (#18). Every CV endpoint needs a logged-in user, and a CV is visible only to the
+account that uploaded it. The API extracts the text from the PDF and stores only the text; the
+PDF and its file name are not kept. A separate worker builds the skills profile; how the two
+work together is described in [cv-processing.md](cv-processing.md).
 
-> **Upload is off by default** (`CV_UPLOAD_ENABLED=false`) until the temporary access token is
-> agreed: [decisions/cv-temporary-access-token.md](decisions/cv-temporary-access-token.md).
-> The `X-CV-Token` header and the polling interval are proposals.
+> The polling interval (3 seconds) is a proposal.
 
 ### POST /cvs
 
@@ -121,15 +174,13 @@ together is described in [cv-processing.md](cv-processing.md).
 ```json
 {
   "id": 12,
-  "access_token": "kQ3v…43 characters…",
   "status": "pending",
   "text_length": 1834,
   "created_at": "2026-11-28T10:15:00.000Z"
 }
 ```
 
-`access_token` is returned **only here**. Send it as the `X-CV-Token` header to read or delete
-the CV. `text_length` is the number of characters of the extracted text.
+`text_length` is the number of characters of the extracted text.
 
 The text keeps the PDF's line breaks (LF), Finnish and other letters as they are; empty lines
 between paragraphs are not kept. A PDF is rejected before anything is stored when:
@@ -142,11 +193,13 @@ between paragraphs are not kept. A PDF is rejected before anything is stored whe
 | 422 | `invalid_pdf` | The PDF is damaged or password-protected |
 | 422 | `cv_no_text` | No text could be extracted, e.g. a scanned document |
 | 422 | `cv_text_too_long` | More than 30 000 characters of text (`details.max_length`); the text is not cut |
-| 503 | `feature_disabled` | Upload is switched off |
+
+### GET /cvs
+
+🔒 **200** `{ "data": [ <CV>, … ] }`, the user's CVs newest first, each in the shape of
+`GET /cvs/:id`. Use the first one as the current CV.
 
 ### GET /cvs/:id
-
-Header `X-CV-Token: <access_token>`.
 
 **Response 200:**
 
@@ -179,16 +232,16 @@ Poll while the status is `pending` or `processing` (proposal: every 3 seconds).
 
 ### DELETE /cvs/:id
 
-Header `X-CV-Token: <access_token>`. **204** with no body. The text and the profile are removed
-from the database, also while the worker is still processing the CV.
+**204** with no body. The text and the profile are removed from the database, also while the
+worker is still processing the CV.
 
-### Access errors (GET and DELETE)
+### Access errors
 
 | Status | `code` | When |
 |---|---|---|
 | 400 | `invalid_parameter` | `id` is not a positive integer |
-| 401 | `unauthorized` | `X-CV-Token` is missing or malformed |
-| 404 | `not_found` | No CV with this `id`, or the token does not belong to it |
+| 401 | `unauthorized` | Not logged in, or the session expired |
+| 404 | `not_found` | No CV with this `id`, or it belongs to another user |
 
 ## Value formats
 
@@ -215,19 +268,21 @@ Every error except `/health` uses the same body:
 |---|---|---|
 | 400 | `invalid_parameter` | A query parameter or `id` is invalid; `details.parameter` names it |
 | 400 | `bad_request` | The request itself is malformed, e.g. broken URL encoding |
-| 401 | `unauthorized` | Missing or malformed `X-CV-Token` (CV endpoints) |
+| 400 | `bad_request` / `invalid_parameter` | Body is not a JSON object (endpoints that take JSON) |
+| 401 | `unauthorized` | 🔒 endpoint without a valid session |
+| 401 | `invalid_credentials` | Wrong nickname or password at login |
 | 404 | `not_found` | Unknown job or CV `id`, or unknown route |
+| 409 | `already_exists` | Nickname or email already registered |
 | 413, 415, 422 | see [POST /cvs](#post-cvs) | Rejected CV upload |
 | 503 | `service_unavailable` | The database is down, unreachable or misconfigured |
-| 503 | `feature_disabled` | CV upload is switched off |
 | 500 | `internal_error` | Any other error; details are only in the server log |
 
-Error responses and server logs never contain CV text.
+Error responses and server logs never contain CV text or passwords.
 
 ## CORS
 
 Only origins listed in `CORS_ORIGIN` may call the API from a browser. Allowed methods: `GET`,
-`POST`, `DELETE`; allowed request headers: `Content-Type`, `X-CV-Token`.
+`POST`, `PUT`, `DELETE`; allowed request headers: `Content-Type`, `Authorization`.
 
 ## Configuration
 
@@ -238,4 +293,3 @@ Read from environment variables; locally from _.env_ in the repository root (see
 | `DATABASE_URL` | yes | — | PostgreSQL connection string |
 | `PORT` | no | `3000` | Port the API listens on |
 | `CORS_ORIGIN` | no | `http://localhost:5173` | Comma-separated list of allowed frontend origins |
-| `CV_UPLOAD_ENABLED` | no | `false` | `true` turns on `POST /cvs` |
