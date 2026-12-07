@@ -3,15 +3,15 @@ terraform {
 
   required_providers {
     aws = {
-      source = "hashicorp/aws"
+      source  = "hashicorp/aws"
       version = "~> 6.0"
     }
     random = {
-      source = "hashicorp/random"
+      source  = "hashicorp/random"
       version = "~> 3.6"
     }
     archive = {
-      source = "hashicorp/archive"
+      source  = "hashicorp/archive"
       version = "~> 2.4"
     }
   }
@@ -22,7 +22,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project = var.project
+      Project   = var.project
       ManagedBy = "terraform"
     }
   }
@@ -32,7 +32,7 @@ data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
 locals {
-  name = var.project
+  name       = var.project
   account_id = data.aws_caller_identity.current.account_id
-  region = data.aws_region.current.region
+  region     = data.aws_region.current.region
 }

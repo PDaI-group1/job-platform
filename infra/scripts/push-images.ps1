@@ -15,8 +15,17 @@ $region = $out.region
 
 Write-Step "Docker login to $($out.ecr_registry)"
 $password = Get-NativeOutput -FilePath 'aws' -ArgumentList @('ecr', 'get-login-password', '--region', $region)
-$password | & docker login --username AWS --password-stdin $out.ecr_registry
-if ($LASTEXITCODE -ne 0) { throw 'docker login to ECR failed (is Docker Desktop running?)' }
+$passwordFile = Join-Path ([System.IO.Path]::GetTempPath()) ("ecr-{0}.txt" -f [guid]::NewGuid())
+try {
+    [System.IO.File]::WriteAllText($passwordFile, $password.Trim(), (New-Object System.Text.UTF8Encoding $false))
+    $login = Start-Process -FilePath (Resolve-NativeCommand 'docker') -NoNewWindow -Wait -PassThru `
+        -RedirectStandardInput $passwordFile `
+        -ArgumentList @('login', '--username', 'AWS', '--password-stdin', $out.ecr_registry)
+    if ($login.ExitCode -ne 0) { throw "docker login to ECR failed (exit code $($login.ExitCode)). Is Docker Desktop running?" }
+}
+finally {
+    if (Test-Path $passwordFile) { Remove-Item $passwordFile -Force }
+}
 
 $commit = $null
 try {

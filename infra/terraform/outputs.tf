@@ -4,7 +4,7 @@ output "region" {
 
 output "api_url" {
   description = "Backend API base URL."
-  value = aws_apigatewayv2_api.api.api_endpoint
+  value       = aws_apigatewayv2_api.api.api_endpoint
 }
 
 output "frontend_url" {
@@ -25,7 +25,7 @@ output "api_function_name" {
 
 output "ecr_repositories" {
   description = "Image repositories by job name."
-  value = { for k, r in aws_ecr_repository.jobs : k => r.repository_url }
+  value       = { for k, r in aws_ecr_repository.jobs : k => r.repository_url }
 }
 
 output "ecr_registry" {
@@ -54,7 +54,7 @@ output "database_endpoint" {
 
 output "database_url_parameter" {
   description = "SSM parameter with the full connection URL (incl. password)."
-  value = aws_ssm_parameter.database_url.name
+  value       = aws_ssm_parameter.database_url.name
 }
 
 output "gemini_api_key_parameter" {

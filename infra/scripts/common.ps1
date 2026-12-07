@@ -28,15 +28,24 @@ function Assert-Command([string[]]$Names) {
     }
 }
 
+function Resolve-NativeCommand([string]$Name) {
+    if ($Name -notmatch '[\\/]' -and -not [System.IO.Path]::HasExtension($Name)) {
+        $cmd = Get-Command "$Name.cmd" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($cmd) { return $cmd.Path }
+    }
+    return $Name
+}
+
 function Invoke-Native {
     param(
         [Parameter(Mandatory)][string]$FilePath,
         [string[]]$ArgumentList = @(),
         [string]$WorkingDirectory = $null
     )
+    Set-StrictMode -Off
     if ($WorkingDirectory) { Push-Location $WorkingDirectory }
     try {
-        & $FilePath @ArgumentList
+        & (Resolve-NativeCommand $FilePath) @ArgumentList
         if ($LASTEXITCODE -ne 0) {
             throw "'$FilePath $($ArgumentList -join ' ')' failed with exit code $LASTEXITCODE"
         }
@@ -52,9 +61,10 @@ function Get-NativeOutput {
         [string[]]$ArgumentList = @(),
         [string]$WorkingDirectory = $null
     )
+    Set-StrictMode -Off
     if ($WorkingDirectory) { Push-Location $WorkingDirectory }
     try {
-        $output = & $FilePath @ArgumentList
+        $output = & (Resolve-NativeCommand $FilePath) @ArgumentList
         if ($LASTEXITCODE -ne 0) {
             throw "'$FilePath $($ArgumentList -join ' ')' failed with exit code $LASTEXITCODE"
         }

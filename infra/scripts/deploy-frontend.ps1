@@ -16,15 +16,19 @@ $pkg = Get-ChildItem -Path (Join-Path $RepoRoot 'frontend') -Filter 'package.jso
 if (-not $pkg) { throw 'No package.json under frontend/' }
 $frontend = $pkg.DirectoryName
 
-Write-Step "Frontend: build ($frontend) with VITE_API_URL=$($out.api_url)"
+$apiVariables = @('VITE_API_BASE_URL', 'VITE_API_URL')
+Write-Step "Frontend: build ($frontend) with $($apiVariables -join ' = ')=$($out.api_url)"
 Invoke-Native -FilePath 'npm' -ArgumentList @('ci', '--no-audit', '--no-fund') -WorkingDirectory $frontend
-$previous = $env:VITE_API_URL
-$env:VITE_API_URL = $out.api_url
+$previous = @{}
+foreach ($name in $apiVariables) {
+    $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    [Environment]::SetEnvironmentVariable($name, $out.api_url, 'Process')
+}
 try {
     Invoke-Native -FilePath 'npm' -ArgumentList @('run', 'build') -WorkingDirectory $frontend
 }
 finally {
-    $env:VITE_API_URL = $previous
+    foreach ($name in $apiVariables) { [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process') }
 }
 
 $dist = Join-Path $frontend 'dist'
