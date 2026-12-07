@@ -3,7 +3,7 @@ Shared Gemini client for the matching module.
 
 Configuration via environment variables:
     GEMINI_API_KEY  — required
-    GEMINI_MODEL    — model ID to use, default "gemini-3.5-flash-lite"
+    GEMINI_MODEL    — model ID to use (set in .env)
 """
 
 from __future__ import annotations
