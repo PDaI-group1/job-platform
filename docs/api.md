@@ -23,6 +23,10 @@ A job object has exactly the fields described in [data-model.md](data-model.md).
 | DELETE | `/cvs/:id` | 🔒 Delete a CV with its text and profile |
 | GET | `/cvs/:id/matches` | 🔒 How well the CV fits each job, best first |
 | GET | `/jobs/:id/match` | 🔒 How well the user's newest CV fits one job |
+| GET | `/applications` | 🔒 Saved jobs and tracked applications |
+| GET | `/applications/:job_id` | 🔒 The user's application for one job |
+| PUT | `/applications/:job_id` | 🔒 Save a job, or change its status or note |
+| DELETE | `/applications/:job_id` | 🔒 Unsave a job / stop tracking it |
 
 🔒 needs a logged-in user: header `Authorization: Bearer <token>` (see [Accounts](#accounts)).
 
@@ -304,6 +308,61 @@ jobs are listed.
 `match` is `null` until the match exists. `score` is `null` (with `note`) when the job ad has no
 must-have skills. Skill `status`: `matched`, `partial` or `missing`; a missing **must-have** is
 the important one to show. **404** if the job does not exist.
+
+## Applications
+
+Saved jobs (#24) and application tracking (#25) are one list: saving a job creates an
+application with status `saved`, and the user moves it on from there. One per user and job,
+addressed by the **job id**.
+
+| `status` | |
+|---|---|
+| `saved` | saved for later (default) |
+| `applied` | application sent |
+| `interview` | invited to an interview |
+| `offer` | got an offer |
+| `rejected` | rejected |
+| `no_answer` | no answer from the employer |
+
+Application object:
+
+```json
+{
+  "job_id": 3,
+  "status": "applied",
+  "note": "Sent CV and cover letter",
+  "created_at": "2026-12-07T10:00:00.000Z",
+  "updated_at": "2026-12-08T09:30:00.000Z",
+  "job": { "id": 3, "title": "DevOps Engineer", "company_name": "Arctic Cloud Oy",
+           "location": "Espoo", "url": "https://…", "is_active": true }
+}
+```
+
+### GET /applications
+
+🔒 Query: `status` (optional, one of the values above). **200** `{ "data": [ … ] }`, most
+recently changed first. Applications for jobs that are no longer active stay in the list.
+
+### GET /applications/:job_id
+
+🔒 **200** the application, or **404** if the job is not saved. Use it to show the saved state on
+the job details page.
+
+### PUT /applications/:job_id
+
+🔒 Body (JSON, all optional): `{ "status": "applied", "note": "…" }`.
+
+- Empty body or no body: save the job (`saved`); saving again changes nothing.
+- `status`: set the status; a new application can start with any status.
+- `note`: at most 1000 characters; `null` or `""` clears it. Leaving `note` out keeps it.
+
+**201** when the application was created, **200** when it was changed; the body is the
+application. **400** `invalid_parameter` for a wrong `status` or `note`; **404** if the job
+does not exist.
+
+### DELETE /applications/:job_id
+
+🔒 **204**, or **404** if the job is not saved.
 
 ## Value formats
 

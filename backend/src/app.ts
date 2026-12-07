@@ -2,6 +2,7 @@ import cors from "cors";
 import express, { type Express } from "express";
 import type { db_client } from "./db.ts";
 import { error_handler, not_found_handler } from "./errors.ts";
+import { create_application_router } from "./routes/application_routes.ts";
 import { create_auth_router } from "./routes/auth_routes.ts";
 import { create_cv_router } from "./routes/cv_routes.ts";
 import { create_health_router } from "./routes/health_routes.ts";
@@ -35,6 +36,7 @@ export function create_app({ db, cors_origins }: app_options): Express {
   app.use(create_auth_router(db));
   app.use(create_cv_router(db));
   app.use(create_match_router(db));
+  app.use(create_application_router(db));
 
   app.use(not_found_handler);
   app.use(error_handler);
