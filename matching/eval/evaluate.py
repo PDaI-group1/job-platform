@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -33,6 +34,10 @@ _LABELS_CSV = _HERE / "labels.csv"
 _RESULTS_JSON = _MATCHING / "match_results.json"
 _RESULTS_MD = _HERE / "results.md"
 
+_log = logging.getLogger(__name__)
+
+_MISSING = object()  # sentinel — key absent from scores dict
+
 
 def _band(score: float) -> str:
     if score >= GOOD:
@@ -47,6 +52,18 @@ def _load_scores(results_path: Path) -> dict[tuple[str, str], float | None]:
     return {(p["cv"], p["ad"]): p["score"] for p in data["pairs"]}
 
 
+def _read_labels(labels_path: Path) -> list[dict]:
+    """Read labels.csv, tolerating UTF-8 BOM and semicolon delimiters (Excel)."""
+    with labels_path.open(encoding="utf-8-sig", newline="") as f:
+        sample = f.read(4096)
+        f.seek(0)
+        try:
+            dialect = csv.Sniffer().sniff(sample, delimiters=",;")
+        except csv.Error:
+            dialect = csv.excel  # type: ignore[assignment]
+        return list(csv.DictReader(f, dialect=dialect))
+
+
 def evaluate(labels_path: Path, results_path: Path) -> dict:
     """Read labels and match results, return evaluation metrics.
 
@@ -54,26 +71,47 @@ def evaluate(labels_path: Path, results_path: Path) -> dict:
         n_labelled    int   — rows with a valid label
         n_scored      int   — labelled rows whose score is not null
         n_null        int   — labelled rows whose score is null
-        n_skipped     int   — rows with an empty / invalid label
-        agreement     float — fraction of scored pairs where band == label
+        n_skipped     int   — rows with an empty label
+        n_invalid     int   — rows with a non-empty unrecognised label
+        n_unknown     int   — labelled rows with no matching pair in results
+        agree_count   int   — number of scored pairs where band == label
+        agreement     float — agree_count / n_scored  (0.0 when n_scored == 0)
         matrix        dict  — matrix[label][band] = count  (3×3)
         mean_scores   dict  — {label: mean_score | None}
         disagreements list  — [{cv, ad, label, band, score, note}]
         null_pairs    list  — [{cv, ad, cv_summary, job_title, label, note}]
+        unknown_pairs list  — rows whose (cv, ad) key is absent from results
     """
     scores = _load_scores(results_path)
+    all_rows = _read_labels(labels_path)
 
-    with labels_path.open(encoding="utf-8", newline="") as f:
-        all_rows = list(csv.DictReader(f))
+    # Normalise labels in-place.
+    for r in all_rows:
+        r["label"] = r["label"].strip().lower()
 
-    labelled = [r for r in all_rows if r["label"].strip() in _VALID_LABELS]
-    n_skipped = len(all_rows) - len(labelled)
+    empty = [r for r in all_rows if r["label"] == ""]
+    invalid = [r for r in all_rows if r["label"] != "" and r["label"] not in _VALID_LABELS]
+    labelled = [r for r in all_rows if r["label"] in _VALID_LABELS]
 
-    scored_pairs = []
-    null_pairs = []
+    n_skipped = len(empty)
+    n_invalid = len(invalid)
+
+    if invalid:
+        for r in invalid:
+            _log.warning(
+                "Unknown label %r for %s / %s — row skipped", r["label"], r["cv"], r["ad"]
+            )
+
+    scored_pairs: list[dict] = []
+    null_pairs: list[dict] = []
+    unknown_pairs: list[dict] = []
+
     for r in labelled:
-        score = scores.get((r["cv"], r["ad"]))
-        if score is None:
+        score = scores.get((r["cv"], r["ad"]), _MISSING)
+        if score is _MISSING:
+            unknown_pairs.append(r)
+            _log.warning("No result found for %s / %s — row skipped", r["cv"], r["ad"])
+        elif score is None:
             null_pairs.append(r)
         else:
             scored_pairs.append({**r, "score": score})
@@ -81,6 +119,7 @@ def evaluate(labels_path: Path, results_path: Path) -> dict:
     n_labelled = len(labelled)
     n_scored = len(scored_pairs)
     n_null = len(null_pairs)
+    n_unknown = len(unknown_pairs)
 
     # Confusion matrix: matrix[label][band] = count
     matrix: dict[str, dict[str, int]] = {
@@ -91,7 +130,7 @@ def evaluate(labels_path: Path, results_path: Path) -> dict:
     scores_by_label: dict[str, list[float]] = {lb: [] for lb in _BANDS}
 
     for p in scored_pairs:
-        label = p["label"].strip()
+        label = p["label"]
         b = _band(p["score"])
         matrix[label][b] += 1
         scores_by_label[label].append(p["score"])
@@ -121,11 +160,15 @@ def evaluate(labels_path: Path, results_path: Path) -> dict:
         "n_scored": n_scored,
         "n_null": n_null,
         "n_skipped": n_skipped,
+        "n_invalid": n_invalid,
+        "n_unknown": n_unknown,
+        "agree_count": agree_count,
         "agreement": agreement,
         "matrix": matrix,
         "mean_scores": mean_scores,
         "disagreements": disagreements,
         "null_pairs": null_pairs,
+        "unknown_pairs": unknown_pairs,
     }
 
 
@@ -141,11 +184,15 @@ def _render_md(r: dict) -> str:
     a(f"- Null-score pairs: {r['n_null']}")
     if r["n_skipped"]:
         a(f"- Skipped (empty label): {r['n_skipped']}")
+    if r["n_invalid"]:
+        a(f"- Invalid label (unrecognised): {r['n_invalid']}")
+    if r["n_unknown"]:
+        a(f"- Unknown pair (not in results): {r['n_unknown']}")
     a("")
 
     if r["n_scored"] > 0:
         pct = r["agreement"] * 100
-        a(f"**Exact agreement: {pct:.1f}% ({int(r['agreement'] * r['n_scored'])}/{r['n_scored']})**\n")
+        a(f"**Exact agreement: {pct:.1f}% ({r['agree_count']}/{r['n_scored']})**\n")
         a(f"Score bands: good ≥ {GOOD}, partial ≥ {PARTIAL}, poor < {PARTIAL}\n")
 
         a("## Confusion matrix\n")
@@ -201,9 +248,14 @@ def main() -> None:
 
     r = evaluate(_LABELS_CSV, _RESULTS_JSON)
 
-    print(f"Labelled: {r['n_labelled']}  Scored: {r['n_scored']}  Null: {r['n_null']}  Skipped: {r['n_skipped']}")
+    print(
+        f"Labelled: {r['n_labelled']}  Scored: {r['n_scored']}  Null: {r['n_null']}"
+        f"  Skipped: {r['n_skipped']}"
+        + (f"  Invalid: {r['n_invalid']}" if r["n_invalid"] else "")
+        + (f"  Unknown: {r['n_unknown']}" if r["n_unknown"] else "")
+    )
     if r["n_scored"] > 0:
-        print(f"Agreement: {r['agreement'] * 100:.1f}%")
+        print(f"Agreement: {r['agreement'] * 100:.1f}% ({r['agree_count']}/{r['n_scored']})")
 
     md = _render_md(r)
     _HERE.mkdir(parents=True, exist_ok=True)

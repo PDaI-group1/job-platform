@@ -193,3 +193,84 @@ class TestEvaluate:
         r = evaluate(labels, results)
         assert r["n_scored"] == 0
         assert r["agreement"] == 0.0
+
+    # fix 1: semicolon delimiter + UTF-8 BOM (Excel on Finnish/Polish Windows)
+    def test_semicolon_bom_csv(self, tmp_path):
+        labels = tmp_path / "labels.csv"
+        results = tmp_path / "results.json"
+        # Write a semicolon-delimited file with a UTF-8 BOM
+        bom = "\ufeff"
+        content = (
+            bom
+            + "cv;ad;cv_summary;job_title;label;note\n"
+            + "cv1.txt;ad1.txt;;; good ;a note\n"
+        )
+        labels.write_text(content, encoding="utf-8")
+        _write_results(results, [_pair("cv1.txt", "ad1.txt", 80.0)])
+        r = evaluate(labels, results)
+        assert r["n_labelled"] == 1
+        assert r["n_scored"] == 1
+        assert r["agreement"] == 1.0  # "good" stripped → matches band good
+
+    # fix 2: non-empty invalid label counted separately
+    def test_invalid_label_counted(self, tmp_path):
+        labels = tmp_path / "labels.csv"
+        results = tmp_path / "results.json"
+        _write_labels(labels, [
+            _label("cv1.txt", "ad1.txt", "good"),
+            _label("cv1.txt", "ad2.txt", "maybe"),   # invalid
+        ])
+        _write_results(results, [
+            _pair("cv1.txt", "ad1.txt", 80.0),
+            _pair("cv1.txt", "ad2.txt", 50.0),
+        ])
+        r = evaluate(labels, results)
+        assert r["n_invalid"] == 1
+        assert r["n_skipped"] == 0   # empty labels are separate
+        assert r["n_labelled"] == 1  # only the valid label
+
+    # fix 2: label normalised to lowercase
+    def test_label_case_normalised(self, tmp_path):
+        labels = tmp_path / "labels.csv"
+        results = tmp_path / "results.json"
+        _write_labels(labels, [_label("cv1.txt", "ad1.txt", "GOOD")])
+        _write_results(results, [_pair("cv1.txt", "ad1.txt", 80.0)])
+        r = evaluate(labels, results)
+        assert r["n_labelled"] == 1
+        assert r["agreement"] == 1.0
+
+    # fix 3: agree_count is exact (23/40, not rounded float)
+    def test_agree_count_exact(self, tmp_path):
+        labels = tmp_path / "labels.csv"
+        results = tmp_path / "results.json"
+        pairs_j = []
+        rows = []
+        for i in range(40):
+            cv = f"cv{i}.txt"
+            ad = f"ad{i}.txt"
+            # First 23 agree (label=good, score=80 → band good)
+            # Remaining 17 disagree (label=good, score=10 → band poor)
+            score = 80.0 if i < 23 else 10.0
+            rows.append(_label(cv, ad, "good"))
+            pairs_j.append(_pair(cv, ad, score))
+        _write_labels(labels, rows)
+        _write_results(results, pairs_j)
+        r = evaluate(labels, results)
+        assert r["agree_count"] == 23
+        assert r["n_scored"] == 40
+        assert r["agreement"] == pytest.approx(23 / 40)
+
+    # fix 4: row with no matching pair in results counted as unknown
+    def test_unknown_pair_not_counted_as_null(self, tmp_path):
+        labels = tmp_path / "labels.csv"
+        results = tmp_path / "results.json"
+        _write_labels(labels, [
+            _label("cv1.txt", "ad1.txt", "good"),
+            _label("cv1.txt", "ad_missing.txt", "good"),  # not in results
+        ])
+        _write_results(results, [_pair("cv1.txt", "ad1.txt", 80.0)])
+        r = evaluate(labels, results)
+        assert r["n_unknown"] == 1
+        assert r["n_null"] == 0        # must NOT be counted as null
+        assert r["n_scored"] == 1
+        assert len(r["unknown_pairs"]) == 1
