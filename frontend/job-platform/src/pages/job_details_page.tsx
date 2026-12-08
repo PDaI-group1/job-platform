@@ -1,5 +1,9 @@
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { mock_jobs } from "../data/mock_jobs";
+import type { job } from "../types/job";
+
+const use_mock_data = import.meta.env.VITE_USE_MOCK_DATA === "true";
 
 function format_date(date: string | null) {
   if (!date) return "Not specified";
@@ -12,7 +16,7 @@ function format_date(date: string | null) {
   }).format(new Date(date));
 }
 
-function format_salary(job: (typeof mock_jobs)[number]) {
+function format_salary(job: job) {
   if (job.salary_min === null && job.salary_max === null) {
     return "Not specified";
   }
@@ -29,8 +33,82 @@ function format_salary(job: (typeof mock_jobs)[number]) {
 
 export default function JobDetailsPage() {
   const { id } = useParams();
+  const [job, set_job] = useState<job | null>(null);
+  const [loading, set_loading] = useState(true);
+  const [error, set_error] = useState<string | null>(null);
 
-  const job = mock_jobs.find((item) => item.id === Number(id));
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function load_job() {
+      set_loading(true);
+      set_error(null);
+      set_job(null);
+
+      if (use_mock_data) {
+        set_job(mock_jobs.find((item) => item.id === Number(id)) ?? null);
+        set_loading(false);
+        return;
+      }
+
+      const api_base_url = import.meta.env.VITE_API_BASE_URL?.trim();
+      if (!api_base_url) {
+        set_error("Set VITE_API_BASE_URL to connect to the jobs API.");
+        set_loading(false);
+        return;
+      }
+
+      try {
+        const job_url = new URL(
+          `${api_base_url.replace(/\/+$/, "")}/jobs/${encodeURIComponent(id ?? "")}`,
+        );
+        const response = await fetch(job_url, { signal: controller.signal });
+        if (response.status === 404) return;
+        if (!response.ok) {
+          throw new Error(`Unable to load job (HTTP ${response.status}).`);
+        }
+
+        set_job((await response.json()) as job);
+      } catch (request_error) {
+        if (!controller.signal.aborted) {
+          set_error(
+            request_error instanceof Error
+              ? request_error.message
+              : "Unable to load job.",
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) set_loading(false);
+      }
+    }
+
+    void load_job();
+    return () => controller.abort();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <main className="details_container">
+        <p className="empty_state" role="status">
+          Loading job...
+        </p>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="details_container">
+        <Link to="/jobs" className="back_link">
+          Back to jobs
+        </Link>
+
+        <p className="empty_state" role="alert">
+          {error}
+        </p>
+      </main>
+    );
+  }
 
   if (!job) {
     return (

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import "./App.css";
 import AppHeader from "./components/app_header";
@@ -6,28 +6,103 @@ import JobsPage from "./pages/jobs_page";
 import JobDetailsPage from "./pages/job_details_page";
 import LoginPage from "./pages/login_page";
 import RegisterPage from "./pages/register_page";
+import {
+  auth_api_error,
+  get_current_user,
+  login,
+  logout,
+  register,
+  type auth_user,
+} from "./services/auth_api";
 
-const auth_storage_key = "job-platform:mock-nickname";
+const auth_storage_key = "job-platform:auth-token";
+const mock_auth_storage_key = "job-platform:mock-nickname";
+
+type app_session = {
+  token: string;
+  user: auth_user;
+};
 
 function App() {
-  const [nickname, set_nickname] = useState<string | null>(() =>
-    window.localStorage.getItem(auth_storage_key),
-  );
+  const [session, set_session] = useState<app_session | null>(null);
+  const [auth_loading, set_auth_loading] = useState(true);
+  const [auth_error, set_auth_error] = useState<string | null>(null);
+  const session_restore_controller = useRef<AbortController | null>(null);
 
-  function sign_in(user_nickname: string) {
-    const normalized_nickname = user_nickname.trim();
-    window.localStorage.setItem(auth_storage_key, normalized_nickname);
-    set_nickname(normalized_nickname);
+  useEffect(() => {
+    const controller = new AbortController();
+    session_restore_controller.current = controller;
+    const token = window.localStorage.getItem(auth_storage_key);
+    window.localStorage.removeItem(mock_auth_storage_key);
+
+    async function restore_session() {
+      if (!token) {
+        set_auth_loading(false);
+        return;
+      }
+
+      try {
+        const user = await get_current_user(token, controller.signal);
+        set_session({ token, user });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof auth_api_error && error.status === 401) {
+          window.localStorage.removeItem(auth_storage_key);
+        } else {
+          set_auth_error(
+            error instanceof Error ? error.message : "Unable to restore session.",
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) set_auth_loading(false);
+      }
+    }
+
+    void restore_session();
+    return () => {
+      controller.abort();
+      if (session_restore_controller.current === controller) {
+        session_restore_controller.current = null;
+      }
+    };
+  }, []);
+
+  function apply_session(result: { token: string; user: auth_user }) {
+    session_restore_controller.current?.abort();
+    window.localStorage.setItem(auth_storage_key, result.token);
+    set_session({ token: result.token, user: result.user });
+    set_auth_loading(false);
+    set_auth_error(null);
   }
 
-  function sign_out() {
+  async function sign_in(user_nickname: string, password: string) {
+    const result = await login(user_nickname, password);
+    apply_session(result);
+  }
+
+  async function sign_up(
+    user_nickname: string,
+    email: string,
+    password: string,
+  ) {
+    const result = await register(user_nickname, email, password);
+    apply_session(result);
+  }
+
+  async function sign_out() {
+    if (session) await logout(session.token);
     window.localStorage.removeItem(auth_storage_key);
-    set_nickname(null);
+    set_session(null);
   }
 
   return (
     <BrowserRouter>
-      <AppHeader nickname={nickname} on_sign_out={sign_out} />
+      <AppHeader
+        nickname={session?.user.nickname ?? null}
+        auth_loading={auth_loading}
+        auth_error={auth_error}
+        on_sign_out={sign_out}
+      />
       <Routes>
         <Route path="/" element={<Navigate to="/jobs" replace />} />
         <Route path="/jobs" element={<JobsPage />} />
@@ -38,7 +113,7 @@ function App() {
         />
         <Route
           path="/register"
-          element={<RegisterPage on_register={sign_in} />}
+          element={<RegisterPage on_register={sign_up} />}
         />
       </Routes>
     </BrowserRouter>

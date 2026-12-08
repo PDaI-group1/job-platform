@@ -1,22 +1,35 @@
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 type AppHeaderProps = {
   nickname: string | null;
-  on_sign_out: () => void;
+  auth_loading: boolean;
+  auth_error: string | null;
+  on_sign_out: () => Promise<void>;
 };
 
 export default function AppHeader({
   nickname,
+  auth_loading,
+  auth_error,
   on_sign_out,
 }: AppHeaderProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const [sign_out_error, set_sign_out_error] = useState<string | null>(null);
   const is_auth_page =
     location.pathname === "/login" || location.pathname === "/register";
 
-  function sign_out() {
-    on_sign_out();
-    navigate("/jobs");
+  async function sign_out() {
+    set_sign_out_error(null);
+    try {
+      await on_sign_out();
+      navigate("/jobs");
+    } catch (error) {
+      set_sign_out_error(
+        error instanceof Error ? error.message : "Unable to log out.",
+      );
+    }
   }
 
   return (
@@ -27,7 +40,9 @@ export default function AppHeader({
         </Link>
 
         <nav className="account_actions" aria-label="Account">
-          {nickname ? (
+          {auth_loading ? (
+            <span role="status">Checking session...</span>
+          ) : nickname ? (
             <>
               <span className="user_nickname">{nickname}</span>
               <button
@@ -54,6 +69,11 @@ export default function AppHeader({
                 Register
               </Link>
             </>
+          )}
+          {(auth_error || sign_out_error) && (
+            <span className="auth_nav_error" role="alert">
+              {sign_out_error ?? auth_error}
+            </span>
           )}
         </nav>
       </div>
