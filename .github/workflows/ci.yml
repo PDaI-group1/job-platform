@@ -27,6 +27,7 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend == 'true' || steps.filter.outputs.ci == 'true' || github.event_name != 'pull_request' }}
       backend: ${{ steps.filter.outputs.backend == 'true' || steps.filter.outputs.ci == 'true' || github.event_name != 'pull_request' }}
       crawler: ${{ steps.filter.outputs.crawler == 'true' || steps.filter.outputs.ci == 'true' || github.event_name != 'pull_request' }}
+      infra: ${{ steps.filter.outputs.infra == 'true' || steps.filter.outputs.ci == 'true' || github.event_name != 'pull_request' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -44,6 +45,8 @@ jobs:
             crawler:
               - 'crawler/**'
               - 'migrations/**'
+            infra:
+              - 'infra/**'
 
   # ------------------------------------------------------------------------------------------ Frontend
 
@@ -227,12 +230,57 @@ jobs:
         if: steps.project.outputs.tests == 'true'
         run: python -m pytest crawler/tests -ra
 
+  # ------------------------------------------------------------------------------------------ Infrastructure
+
+  infra:
+    name: Infrastructure
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      - name: Format
+        run: terraform fmt -check -recursive -diff
+
+      - name: Init (no backend, no AWS credentials)
+        run: terraform init -backend=false -input=false
+
+      - name: Validate
+        run: terraform validate
+
+      - name: Tests (fake AWS provider, nothing is created)
+        run: terraform test
+
+      - name: Deploy scripts parse (PowerShell)
+        shell: pwsh
+        working-directory: infra/scripts
+        run: |
+          $failed = $false
+          foreach ($file in Get-ChildItem *.ps1) {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$errors)
+            foreach ($e in $errors) {
+              Write-Output "::error file=infra/scripts/$($file.Name),line=$($e.Extent.StartLineNumber)::$($e.Message)"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
   # ------------------------------------------------------------------------------------------ Result
 
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, frontend, backend, crawler]
+    needs: [changes, frontend, backend, crawler, infra]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
