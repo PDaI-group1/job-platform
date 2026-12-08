@@ -36,7 +36,9 @@ from matching.cv_queue import (
     save_done,
     save_failed,
 )
+from matching.cv_schemas import CVProfile
 from matching.llm import MODEL
+from matching.match_store import load_job_requirements, save_matches_for_cv
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 _log = logging.getLogger(__name__)
@@ -103,6 +105,70 @@ class _DailyCap:
 
     def use(self) -> None:
         self._count += 1
+
+
+def _run_matching(conn: psycopg.Connection, cv_id: int, profile: CVProfile) -> bool:
+    """Compute and store matches for one freshly-processed CV. Never raises.
+
+    Returns True on success (or CV deleted), False if an exception was caught.
+    """
+    try:
+        t0 = time.monotonic()
+        jobs = load_job_requirements(conn)
+        saved = save_matches_for_cv(conn, cv_id, profile, jobs)
+        elapsed = int((time.monotonic() - t0) * 1000)
+        if saved:
+            _log.info("CV %d: matched against %d jobs (%d ms)", cv_id, len(jobs), elapsed)
+        else:
+            _log.info("CV %d: row gone during matching, dropped", cv_id)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        _log.warning(
+            "CV %d: matching failed (%s); matches_updated_at stays NULL",
+            cv_id,
+            type(exc).__name__,
+        )
+        return False
+
+
+def _match_pending_cv(conn: psycopg.Connection, skipped: set[int]) -> None:
+    """Pick one done CV without matches and compute matches for it. Never raises.
+
+    CVs that repeatedly fail (invalid profile or exception) are added to
+    *skipped* and excluded from future queries during this worker run.
+    """
+    try:
+        row = conn.execute(
+            """
+            SELECT id, profile FROM cvs
+            WHERE profile_status = 'done' AND matches_updated_at IS NULL
+            AND NOT (id = ANY(%s))
+            ORDER BY profile_updated_at
+            LIMIT 1
+            """,
+            (list(skipped),),
+        ).fetchone()
+        if row is None:
+            return
+        cv_id, profile_data = row
+        try:
+            profile = CVProfile.model_validate(profile_data)
+        except Exception as exc:  # noqa: BLE001
+            conn.rollback()
+            _log.warning(
+                "CV %d: invalid profile, skipping pending match (%s)",
+                cv_id,
+                type(exc).__name__,
+            )
+            skipped.add(cv_id)
+            return
+        ok = _run_matching(conn, cv_id, profile)
+        if not ok:
+            skipped.add(cv_id)
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        _log.warning("_match_pending_cv: unexpected error (%s)", type(exc).__name__)
 
 
 def _process_one(conn: psycopg.Connection, cap: _DailyCap) -> str:
@@ -174,7 +240,9 @@ def _process_one(conn: psycopg.Connection, cap: _DailyCap) -> str:
             return result
 
         profile_json = json.dumps(profile.model_dump(mode="json"))
-        if not save_done(conn, cv_id, attempt, profile_json, MODEL):
+        if save_done(conn, cv_id, attempt, profile_json, MODEL):
+            _run_matching(conn, cv_id, profile)
+        else:
             outcome = "dropped"
         return result  # "done"
 
@@ -209,6 +277,7 @@ def run(
         _process_one(conn, cap)
         return
 
+    skipped: set[int] = set()
     backoff = 0
     while not _stop:
         if backoff > 0:
@@ -216,6 +285,7 @@ def run(
             if _stop:
                 break
 
+        _match_pending_cv(conn, skipped)
         result = _process_one(conn, cap)
 
         if result == "retry":
