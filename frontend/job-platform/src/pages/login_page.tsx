@@ -2,17 +2,33 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 type LoginPageProps = {
-  on_login: (nickname: string) => void;
+  on_login: (nickname: string, password: string) => Promise<void>;
 };
 
 export default function LoginPage({ on_login }: LoginPageProps) {
   const [nickname, set_nickname] = useState("");
+  const [password, set_password] = useState("");
+  const [submitting, set_submitting] = useState(false);
+  const [error, set_error] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  function handle_submit(event: FormEvent<HTMLFormElement>) {
+  async function handle_submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    on_login(nickname);
-    navigate("/jobs");
+    set_submitting(true);
+    set_error(null);
+
+    try {
+      await on_login(nickname.trim(), password);
+      navigate("/jobs");
+    } catch (request_error) {
+      set_error(
+        request_error instanceof Error
+          ? request_error.message
+          : "Unable to log in.",
+      );
+    } finally {
+      set_submitting(false);
+    }
   }
 
   return (
@@ -22,7 +38,7 @@ export default function LoginPage({ on_login }: LoginPageProps) {
         <p className="auth_intro">Log in to your Job Board account.</p>
 
         <form className="auth_form" onSubmit={handle_submit}>
-          <label htmlFor="login_nickname">Username</label>
+          <label htmlFor="login_nickname">Username or email</label>
           <input
             id="login_nickname"
             name="nickname"
@@ -39,11 +55,19 @@ export default function LoginPage({ on_login }: LoginPageProps) {
             name="password"
             type="password"
             autoComplete="current-password"
+            value={password}
+            onChange={(event) => set_password(event.target.value)}
             required
           />
 
-          <button className="auth_submit" type="submit">
-            Login
+          {error && (
+            <p className="auth_error" role="alert">
+              {error}
+            </p>
+          )}
+
+          <button className="auth_submit" type="submit" disabled={submitting}>
+            {submitting ? "Logging in..." : "Login"}
           </button>
         </form>
 
