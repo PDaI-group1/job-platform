@@ -1,0 +1,215 @@
+"""
+Evaluate the matcher against manually labelled CV–job pairs.
+
+Usage:
+    python -m matching.eval.evaluate
+
+Reads  matching/eval/labels.csv   (label: good | partial | poor)
+Reads  matching/match_results.json
+Writes matching/eval/results.md
+
+Null-score pairs (ads with no must-have skills extracted) are reported
+separately and are not counted in the agreement calculation.
+Rows with an empty label are skipped.
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import sys
+from pathlib import Path
+
+# Score bands — set before looking at results.
+GOOD = 70     # score >= GOOD    → "good"
+PARTIAL = 40  # score >= PARTIAL → "partial", else → "poor"
+
+_BANDS = ["good", "partial", "poor"]
+_VALID_LABELS = frozenset(_BANDS)
+
+_HERE = Path(__file__).parent
+_MATCHING = _HERE.parent
+_LABELS_CSV = _HERE / "labels.csv"
+_RESULTS_JSON = _MATCHING / "match_results.json"
+_RESULTS_MD = _HERE / "results.md"
+
+
+def _band(score: float) -> str:
+    if score >= GOOD:
+        return "good"
+    if score >= PARTIAL:
+        return "partial"
+    return "poor"
+
+
+def _load_scores(results_path: Path) -> dict[tuple[str, str], float | None]:
+    data = json.loads(results_path.read_text(encoding="utf-8"))
+    return {(p["cv"], p["ad"]): p["score"] for p in data["pairs"]}
+
+
+def evaluate(labels_path: Path, results_path: Path) -> dict:
+    """Read labels and match results, return evaluation metrics.
+
+    Returns a dict with keys:
+        n_labelled    int   — rows with a valid label
+        n_scored      int   — labelled rows whose score is not null
+        n_null        int   — labelled rows whose score is null
+        n_skipped     int   — rows with an empty / invalid label
+        agreement     float — fraction of scored pairs where band == label
+        matrix        dict  — matrix[label][band] = count  (3×3)
+        mean_scores   dict  — {label: mean_score | None}
+        disagreements list  — [{cv, ad, label, band, score, note}]
+        null_pairs    list  — [{cv, ad, cv_summary, job_title, label, note}]
+    """
+    scores = _load_scores(results_path)
+
+    with labels_path.open(encoding="utf-8", newline="") as f:
+        all_rows = list(csv.DictReader(f))
+
+    labelled = [r for r in all_rows if r["label"].strip() in _VALID_LABELS]
+    n_skipped = len(all_rows) - len(labelled)
+
+    scored_pairs = []
+    null_pairs = []
+    for r in labelled:
+        score = scores.get((r["cv"], r["ad"]))
+        if score is None:
+            null_pairs.append(r)
+        else:
+            scored_pairs.append({**r, "score": score})
+
+    n_labelled = len(labelled)
+    n_scored = len(scored_pairs)
+    n_null = len(null_pairs)
+
+    # Confusion matrix: matrix[label][band] = count
+    matrix: dict[str, dict[str, int]] = {
+        lb: {b: 0 for b in _BANDS} for lb in _BANDS
+    }
+    agree_count = 0
+    disagreements = []
+    scores_by_label: dict[str, list[float]] = {lb: [] for lb in _BANDS}
+
+    for p in scored_pairs:
+        label = p["label"].strip()
+        b = _band(p["score"])
+        matrix[label][b] += 1
+        scores_by_label[label].append(p["score"])
+        if b == label:
+            agree_count += 1
+        else:
+            disagreements.append(
+                {
+                    "cv": p["cv"],
+                    "ad": p["ad"],
+                    "label": label,
+                    "band": b,
+                    "score": p["score"],
+                    "note": p.get("note", ""),
+                }
+            )
+
+    agreement = agree_count / n_scored if n_scored > 0 else 0.0
+
+    mean_scores: dict[str, float | None] = {}
+    for lb in _BANDS:
+        vals = scores_by_label[lb]
+        mean_scores[lb] = sum(vals) / len(vals) if vals else None
+
+    return {
+        "n_labelled": n_labelled,
+        "n_scored": n_scored,
+        "n_null": n_null,
+        "n_skipped": n_skipped,
+        "agreement": agreement,
+        "matrix": matrix,
+        "mean_scores": mean_scores,
+        "disagreements": disagreements,
+        "null_pairs": null_pairs,
+    }
+
+
+def _render_md(r: dict) -> str:
+    lines: list[str] = []
+    a = lines.append
+
+    a("# Matching evaluation results\n")
+
+    a("## Summary\n")
+    a(f"- Labelled pairs: {r['n_labelled']}")
+    a(f"- Scored pairs (non-null): {r['n_scored']}")
+    a(f"- Null-score pairs: {r['n_null']}")
+    if r["n_skipped"]:
+        a(f"- Skipped (empty label): {r['n_skipped']}")
+    a("")
+
+    if r["n_scored"] > 0:
+        pct = r["agreement"] * 100
+        a(f"**Exact agreement: {pct:.1f}% ({int(r['agreement'] * r['n_scored'])}/{r['n_scored']})**\n")
+        a(f"Score bands: good ≥ {GOOD}, partial ≥ {PARTIAL}, poor < {PARTIAL}\n")
+
+        a("## Confusion matrix\n")
+        a("Rows = human label, columns = matcher band.\n")
+        header = "| label \\ band |" + "".join(f" {b} |" for b in _BANDS)
+        sep = "|---|" + "---|" * len(_BANDS)
+        a(header)
+        a(sep)
+        for lb in _BANDS:
+            row = f"| **{lb}** |" + "".join(f" {r['matrix'][lb][b]} |" for b in _BANDS)
+            a(row)
+        a("")
+
+        a("## Mean score per label\n")
+        a("| label | mean score |")
+        a("|---|---|")
+        for lb in _BANDS:
+            ms = r["mean_scores"][lb]
+            val = f"{ms:.1f}" if ms is not None else "—"
+            a(f"| {lb} | {val} |")
+        a("")
+
+    if r["null_pairs"]:
+        a("## Null-score pairs\n")
+        a("These ads had no must-have skills extracted; the matcher returns no score.\n")
+        a("| cv | ad | label | note |")
+        a("|---|---|---|---|")
+        for p in r["null_pairs"]:
+            note = p.get("note", "")
+            a(f"| {p['cv']} | {p['ad']} | {p['label']} | {note} |")
+        a("")
+
+    if r["disagreements"]:
+        a("## Disagreements\n")
+        a("| cv | ad | label | band | score | note |")
+        a("|---|---|---|---|---|---|")
+        for d in r["disagreements"]:
+            a(f"| {d['cv']} | {d['ad']} | {d['label']} | {d['band']} | {d['score']:.1f} | {d['note']} |")
+        a("")
+
+    return "\n".join(lines)
+
+
+def main() -> None:
+    if not _LABELS_CSV.exists():
+        sys.exit(
+            f"{_LABELS_CSV} not found. Run python -m matching.eval.make_label_sheet first."
+        )
+    if not _RESULTS_JSON.exists():
+        sys.exit(
+            f"{_RESULTS_JSON} not found. Run python -m matching.run_match_tests first."
+        )
+
+    r = evaluate(_LABELS_CSV, _RESULTS_JSON)
+
+    print(f"Labelled: {r['n_labelled']}  Scored: {r['n_scored']}  Null: {r['n_null']}  Skipped: {r['n_skipped']}")
+    if r["n_scored"] > 0:
+        print(f"Agreement: {r['agreement'] * 100:.1f}%")
+
+    md = _render_md(r)
+    _HERE.mkdir(parents=True, exist_ok=True)
+    _RESULTS_MD.write_text(md, encoding="utf-8")
+    print(f"Results written to {_RESULTS_MD}")
+
+
+if __name__ == "__main__":
+    main()
