@@ -2,6 +2,8 @@
 
 Manual evaluation of the CV–job matcher against labelled pairs.
 
+Ads 001 and 002 and CV 001 are in Finnish; they were labelled from a machine translation.
+
 ## Labelling rules
 
 Assign one of three labels to each CV–job pair:
@@ -54,3 +56,33 @@ The matcher assigns numeric scores (0–100). The evaluation maps them to the sa
 | `poor` | < 40 |
 
 These thresholds are defined as constants at the top of `evaluate.py` (`GOOD = 70`, `PARTIAL = 40`) and were set before looking at the results.
+
+## Findings
+
+**Agreement 50%, chance ~41%, kappa ~0.15 — weak.**
+
+The matcher mostly scores below the human label: 15 of 20 disagreements have the human label above the matcher band. Mean scores by human label: good 52, partial 18.5, poor 20 — the matcher finds the strongest matches but cannot separate partial from poor.
+
+Seniority is ignored by design; it explains 3 disagreements (noted in labels.csv).
+
+10 of 50 pairs have no score (ads 004 and 006 have no must-have skills extracted; see below).
+
+**Analyzed disagreements:**
+
+*Senior data scientist × AI Architect (human: good, score 20):* Python and AWS matched (2/8 must-haves), but the role requires GenAI infrastructure tools — LangChain, Semantic Kernel, MLOps — which the CV lacks. The matcher is more accurate than the human label.
+
+*Embedded engineer × Design Verification Engineer (human: good, score 9):* Only C matched (1/9 must-haves). The role is a specialist IC/ASIC discipline (UVM, SystemVerilog, RTL, constrained random verification); the CV covers firmware and MCUs. ARM microcontrollers reached similarity 0.55, just below the partial threshold of 0.60.
+
+*DevOps engineer × Data Science staff (human: poor, score 60):* The extraction returned only 2 must-haves — Python and an ML stack. Python matched, inflating the score despite the CV having no ML depth. The thin extraction is the root cause, not the matching step.
+
+*All CVs × Engineering Manager (human: partial, scores 0–13):* The 4 must-haves (Leadership, Software development, Backend development, Production environments) are abstract competencies that never appear as skills in any CV, so all score 0 on must-haves. The partial label reflects that IC engineers are in the right field; the matcher has no way to express that.
+
+*Ad 004 (Principal Engineer, Platform) — no must-have skills extracted:* The role is defined by platform architecture experience and seniority, not named tools. The LLM correctly returned an empty must-have list; the only nice-to-have extracted is ClickHouse/BigQuery/Snowflake.
+
+## Limitations
+
+- One labeler, so inter-rater agreement is unknown.
+- 40 scored pairs (5 synthetic CVs × 8 ads with must-haves); too small to draw strong conclusions.
+- All 5 CVs are synthetic; real-world CVs may expose different failure modes.
+- Finnish ads 001 and 002 and Finnish CV 001 were labelled from machine translation; translation errors may affect label accuracy.
+- Score thresholds (`GOOD = 70`, `PARTIAL = 40`) and embedding thresholds (`MATCH = 0.75`, `PARTIAL = 0.60`) are both provisional.
