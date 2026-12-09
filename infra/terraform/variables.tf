@@ -87,9 +87,9 @@ variable "matcher_schedule" {
 }
 
 variable "matcher_command" {
-  description = "Arguments for `python -m matching.enrich_jobs`. The Gemini free tier allows ~20 requests a day."
+  description = "Arguments for `python -m` in the matching image. --limit = Gemini requests per night; the daily budget of 100 is shared with the CV worker."
   type        = list(string)
-  default     = ["--limit", "15"]
+  default     = ["matching.enrich_jobs", "--limit", "50"]
 }
 
 variable "gemini_api_key_parameter" {
@@ -101,6 +101,38 @@ variable "gemini_api_key_parameter" {
 variable "gemini_model" {
   type    = string
   default = "gemini-3.5-flash-lite"
+}
+
+# ------------------------------------------------------------------ CV worker
+
+variable "worker_enabled" {
+  description = "Run the CV worker (python -m matching.worker) as an always-on ECS service."
+  type        = bool
+  default     = true
+}
+
+variable "worker_use_spot" {
+  description = "Run the worker on Fargate Spot."
+  type        = bool
+  default     = true
+}
+
+variable "worker_cpu" {
+  description = "Worker vCPU units. It mostly waits for Gemini."
+  type        = number
+  default     = 256
+}
+
+variable "worker_memory" {
+  description = "Worker memory in MB. The embedding model needs ~2 GB."
+  type        = number
+  default     = 2048
+}
+
+variable "worker_max_requests_per_day" {
+  description = "Daily Gemini request cap of the worker (WORKER_MAX_REQUESTS_PER_DAY). Together with the matcher --limit: 100 a day."
+  type        = number
+  default     = 50
 }
 
 variable "log_retention_days" {

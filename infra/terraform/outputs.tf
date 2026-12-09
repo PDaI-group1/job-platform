@@ -60,3 +60,12 @@ output "database_url_parameter" {
 output "gemini_api_key_parameter" {
   value = var.gemini_api_key_parameter
 }
+
+output "ecs_cluster" {
+  value = aws_ecs_cluster.main.name
+}
+
+output "worker_service" {
+  description = "ECS service running the CV worker."
+  value       = aws_ecs_service.worker.name
+}

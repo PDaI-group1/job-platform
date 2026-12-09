@@ -15,3 +15,4 @@ crawler/tests/
 matching/test_ads/
 matching/test_cvs/
 matching/tests/
+matching/*_results.json

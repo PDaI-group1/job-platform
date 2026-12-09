@@ -35,6 +35,15 @@ mock_provider "aws" {
   mock_resource "aws_cloudwatch_log_group" {
     defaults = { arn = "arn:aws:logs:eu-north-1:123456789012:log-group:mock" }
   }
+  mock_resource "aws_ecs_cluster" {
+    defaults = {
+      id  = "arn:aws:ecs:eu-north-1:123456789012:cluster/job-platform"
+      arn = "arn:aws:ecs:eu-north-1:123456789012:cluster/job-platform"
+    }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = { arn = "arn:aws:ecs:eu-north-1:123456789012:task-definition/job-platform-worker:1" }
+  }
   mock_resource "aws_lambda_function" {
     defaults = {
       arn        = "arn:aws:lambda:eu-north-1:123456789012:function:job-platform-api"
@@ -111,6 +120,36 @@ run "defaults" {
     condition     = output.frontend_url == "https://main.d1abc.amplifyapp.com"
     error_message = "Frontend URL"
   }
+  assert {
+    condition = (
+      jsondecode(aws_batch_job_definition.jobs["matcher"].container_properties).command == ["matching.enrich_jobs", "--limit", "50"]
+      && contains(jsondecode(aws_batch_job_definition.jobs["matcher"].container_properties).resourceRequirements, { type = "MEMORY", value = "2048" })
+    )
+    error_message = "The matcher job runs enrich_jobs with 2 GB for the embedding model"
+  }
+  assert {
+    condition     = aws_ecs_service.worker.desired_count == 1 && one([for c in aws_ecs_service.worker.capacity_provider_strategy : c.capacity_provider]) == "FARGATE_SPOT"
+    error_message = "One always-on worker on Fargate Spot by default"
+  }
+  assert {
+    condition     = aws_ecs_service.worker.deployment_maximum_percent == 100 && aws_ecs_service.worker.network_configuration[0].assign_public_ip
+    error_message = "Never two workers at once; public IP because there is no NAT"
+  }
+  assert {
+    condition = (
+      jsondecode(aws_ecs_task_definition.worker.container_definitions)[0].command == ["matching.worker"]
+      && endswith(jsondecode(aws_ecs_task_definition.worker.container_definitions)[0].image, "/job-platform/mock:latest")
+      && aws_ecs_task_definition.worker.memory == "2048"
+    )
+    error_message = "The worker runs matching.worker from the matcher image with 2 GB"
+  }
+  assert {
+    condition = (
+      join(",", sort([for s in jsondecode(aws_ecs_task_definition.worker.container_definitions)[0].secrets : s.name])) == "DATABASE_URL,GEMINI_API_KEY"
+      && join(",", sort([for e in jsondecode(aws_ecs_task_definition.worker.container_definitions)[0].environment : e.name])) == "GEMINI_MODEL,WORKER_MAX_REQUESTS_PER_DAY"
+    )
+    error_message = "Worker environment: DATABASE_URL, GEMINI_API_KEY, GEMINI_MODEL, WORKER_MAX_REQUESTS_PER_DAY"
+  }
 }
 
 run "admin_access_and_manual_jobs" {
@@ -120,6 +159,8 @@ run "admin_access_and_manual_jobs" {
     db_public_access  = true
     db_allowed_cidrs  = ["203.0.113.10/32"]
     schedules_enabled = false
+    worker_enabled    = false
+    worker_use_spot   = false
   }
 
   assert {
@@ -129,6 +170,10 @@ run "admin_access_and_manual_jobs" {
   assert {
     condition     = aws_cloudwatch_event_rule.jobs["crawler"].state == "DISABLED"
     error_message = "schedules_enabled = false disables the rules"
+  }
+  assert {
+    condition     = aws_ecs_service.worker.desired_count == 0 && one([for c in aws_ecs_service.worker.capacity_provider_strategy : c.capacity_provider]) == "FARGATE"
+    error_message = "worker_enabled = false stops the worker; worker_use_spot = false uses on-demand Fargate"
   }
 }
 

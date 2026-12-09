@@ -46,7 +46,8 @@ catch {
 Write-Step 'Done'
 Write-Host "Frontend: $($out.frontend_url)"
 Write-Host "API:      $($out.api_url)/health"
-Write-Host 'First data: .\infra\scripts\run-job.ps1 crawler -Wait'
+Write-Host 'First data: .\infra\scripts\run-job.ps1 crawler -Wait; then .\infra\scripts\run-job.ps1 matcher -Wait'
+Write-Host "CV worker: aws logs tail $($out.batch_log_group) --follow --log-stream-name-prefix worker --region $($out.region)"
 if (-not $geminiSet) {
-    Write-Warning "Gemini API key is not set; the matcher job will fail. Run .\infra\scripts\set-secret.ps1"
+    Write-Warning "Gemini API key is not set; the matcher job and the CV worker will fail. Run .\infra\scripts\set-secret.ps1"
 }
