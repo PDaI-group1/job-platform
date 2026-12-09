@@ -69,15 +69,17 @@ Seniority is ignored by design; it explains 3 disagreements (noted in labels.csv
 
 **Analyzed disagreements:**
 
-*Senior data scientist × AI Architect (human: good, score 20):* Python and AWS matched (2/8 must-haves), but the role requires GenAI infrastructure tools — LangChain, Semantic Kernel, MLOps — which the CV lacks. The matcher is more accurate than the human label.
+*Senior data scientist × AI Architect (human: good, score 20):* Python and AWS matched (2/8 must-haves), but the role requires GenAI infrastructure tools — LangChain, Semantic Kernel, MLOps — which the CV lacks.
 
 *Embedded engineer × Design Verification Engineer (human: good, score 9):* Only C matched (1/9 must-haves). The role is a specialist IC/ASIC discipline (UVM, SystemVerilog, RTL, constrained random verification); the CV covers firmware and MCUs. ARM microcontrollers reached similarity 0.55, just below the partial threshold of 0.60.
 
+By the labeling rules (good = most must-haves present), these two pairs are closer to poor. The human label likely gave credit for being in a related field. This is a labeling inconsistency, not a matcher error. The labels were left unchanged to keep the evaluation blind.
+
 *DevOps engineer × Data Science staff (human: poor, score 60):* The extraction returned only 2 must-haves — Python and an ML stack. Python matched, inflating the score despite the CV having no ML depth. The thin extraction is the root cause, not the matching step.
 
-*All CVs × Engineering Manager (human: partial, scores 0–13):* The 4 must-haves (Leadership, Software development, Backend development, Production environments) are abstract competencies that never appear as skills in any CV, so all score 0 on must-haves. The partial label reflects that IC engineers are in the right field; the matcher has no way to express that.
+*4 of 5 CVs × Engineering Manager (human: partial, scores 0–7):* The 4 must-haves (Leadership, Software development, Backend development, Production environments) are abstract competencies that never appear as skills in any CV, so all score 0 on must-haves. The partial label reflects that IC engineers are in the right field; the matcher has no way to express that.
 
-*Ad 004 (Principal Engineer, Platform) — no must-have skills extracted:* The role is defined by platform architecture experience and seniority, not named tools. The LLM correctly returned an empty must-have list; the only nice-to-have extracted is ClickHouse/BigQuery/Snowflake.
+*Ad 004 (Principal Engineer, Platform) — no must-have skills extracted:* The role is defined by platform architecture experience and seniority, not named tools. The only stated requirement is a broad competency (distributed systems), which wasn't extracted as a skill. The only nice-to-have extracted is ClickHouse/BigQuery/Snowflake.
 
 ## Limitations
 
