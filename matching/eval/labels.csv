@@ -1,0 +1,51 @@
+cv,ad,cv_summary,job_title,label,note
+001_junior_developer_fi.txt,001_greenhouse_ai_architect.txt,junior developer,AI Architect,poor,
+001_junior_developer_fi.txt,002_greenhouse_cloud_engineer_aws_azure.txt,junior developer,Cloud Engineer (AWS/Azure),poor,
+001_junior_developer_fi.txt,003_greenhouse_ai_full_stack_developer.txt,junior developer,AI Full-Stack Developer,good,seniority
+001_junior_developer_fi.txt,004_greenhouse_principal_engineer_platform.txt,junior developer,"Principal Engineer, Platform",poor,seniority
+001_junior_developer_fi.txt,005_greenhouse_senior_ml_biosignal_scientist.txt,junior developer,Senior ML & Biosignal Scientist,poor,seniority
+001_junior_developer_fi.txt,006_greenhouse_internal_communications_employer_br.txt,junior developer,Internal Communications & Employer Branding Trainee,partial,
+001_junior_developer_fi.txt,007_greenhouse_engineering_manager_chat_platform.txt,junior developer,Engineering Manager - Chat Platform,partial,seniority
+001_junior_developer_fi.txt,008_lever_senior_design_verification_enginee.txt,junior developer,(Senior) Design Verification Engineer,poor,seniority
+001_junior_developer_fi.txt,009_lever_member_of_technical_staff_data_scie.txt,junior developer,Member of Technical Staff (Data Science),partial,seniority
+001_junior_developer_fi.txt,010_teamtailor_senior_cloud_devops_engineer.txt,junior developer,Senior Cloud & DevOps Engineer,poor,seniority
+002_senior_data_scientist_en.txt,001_greenhouse_ai_architect.txt,senior data scientist,AI Architect,good,
+002_senior_data_scientist_en.txt,002_greenhouse_cloud_engineer_aws_azure.txt,senior data scientist,Cloud Engineer (AWS/Azure),partial,
+002_senior_data_scientist_en.txt,003_greenhouse_ai_full_stack_developer.txt,senior data scientist,AI Full-Stack Developer,partial,
+002_senior_data_scientist_en.txt,004_greenhouse_principal_engineer_platform.txt,senior data scientist,"Principal Engineer, Platform",poor,seniority
+002_senior_data_scientist_en.txt,005_greenhouse_senior_ml_biosignal_scientist.txt,senior data scientist,Senior ML & Biosignal Scientist,good,
+002_senior_data_scientist_en.txt,006_greenhouse_internal_communications_employer_br.txt,senior data scientist,Internal Communications & Employer Branding Trainee,partial,
+002_senior_data_scientist_en.txt,007_greenhouse_engineering_manager_chat_platform.txt,senior data scientist,Engineering Manager - Chat Platform,partial,
+002_senior_data_scientist_en.txt,008_lever_senior_design_verification_enginee.txt,senior data scientist,(Senior) Design Verification Engineer,poor,
+002_senior_data_scientist_en.txt,009_lever_member_of_technical_staff_data_scie.txt,senior data scientist,Member of Technical Staff (Data Science),good,
+002_senior_data_scientist_en.txt,010_teamtailor_senior_cloud_devops_engineer.txt,senior data scientist,Senior Cloud & DevOps Engineer,partial,
+003_devops_engineer_en.txt,001_greenhouse_ai_architect.txt,devops engineer,AI Architect,partial,
+003_devops_engineer_en.txt,002_greenhouse_cloud_engineer_aws_azure.txt,devops engineer,Cloud Engineer (AWS/Azure),good,
+003_devops_engineer_en.txt,003_greenhouse_ai_full_stack_developer.txt,devops engineer,AI Full-Stack Developer,poor,
+003_devops_engineer_en.txt,004_greenhouse_principal_engineer_platform.txt,devops engineer,"Principal Engineer, Platform",poor,
+003_devops_engineer_en.txt,005_greenhouse_senior_ml_biosignal_scientist.txt,devops engineer,Senior ML & Biosignal Scientist,poor,
+003_devops_engineer_en.txt,006_greenhouse_internal_communications_employer_br.txt,devops engineer,Internal Communications & Employer Branding Trainee,partial,
+003_devops_engineer_en.txt,007_greenhouse_engineering_manager_chat_platform.txt,devops engineer,Engineering Manager - Chat Platform,poor,
+003_devops_engineer_en.txt,008_lever_senior_design_verification_enginee.txt,devops engineer,(Senior) Design Verification Engineer,partial,
+003_devops_engineer_en.txt,009_lever_member_of_technical_staff_data_scie.txt,devops engineer,Member of Technical Staff (Data Science),poor,seniority
+003_devops_engineer_en.txt,010_teamtailor_senior_cloud_devops_engineer.txt,devops engineer,Senior Cloud & DevOps Engineer,good,
+004_fullstack_developer_mixed.txt,001_greenhouse_ai_architect.txt,fullstack developer,AI Architect,partial,
+004_fullstack_developer_mixed.txt,002_greenhouse_cloud_engineer_aws_azure.txt,fullstack developer,Cloud Engineer (AWS/Azure),partial,
+004_fullstack_developer_mixed.txt,003_greenhouse_ai_full_stack_developer.txt,fullstack developer,AI Full-Stack Developer,good,
+004_fullstack_developer_mixed.txt,004_greenhouse_principal_engineer_platform.txt,fullstack developer,"Principal Engineer, Platform",poor,seniority
+004_fullstack_developer_mixed.txt,005_greenhouse_senior_ml_biosignal_scientist.txt,fullstack developer,Senior ML & Biosignal Scientist,poor,
+004_fullstack_developer_mixed.txt,006_greenhouse_internal_communications_employer_br.txt,fullstack developer,Internal Communications & Employer Branding Trainee,partial,
+004_fullstack_developer_mixed.txt,007_greenhouse_engineering_manager_chat_platform.txt,fullstack developer,Engineering Manager - Chat Platform,partial,
+004_fullstack_developer_mixed.txt,008_lever_senior_design_verification_enginee.txt,fullstack developer,(Senior) Design Verification Engineer,poor,
+004_fullstack_developer_mixed.txt,009_lever_member_of_technical_staff_data_scie.txt,fullstack developer,Member of Technical Staff (Data Science),poor,
+004_fullstack_developer_mixed.txt,010_teamtailor_senior_cloud_devops_engineer.txt,fullstack developer,Senior Cloud & DevOps Engineer,poor,
+005_embedded_engineer_en.txt,001_greenhouse_ai_architect.txt,embedded engineer,AI Architect,poor,
+005_embedded_engineer_en.txt,002_greenhouse_cloud_engineer_aws_azure.txt,embedded engineer,Cloud Engineer (AWS/Azure),poor,
+005_embedded_engineer_en.txt,003_greenhouse_ai_full_stack_developer.txt,embedded engineer,AI Full-Stack Developer,poor,
+005_embedded_engineer_en.txt,004_greenhouse_principal_engineer_platform.txt,embedded engineer,"Principal Engineer, Platform",poor,
+005_embedded_engineer_en.txt,005_greenhouse_senior_ml_biosignal_scientist.txt,embedded engineer,Senior ML & Biosignal Scientist,poor,
+005_embedded_engineer_en.txt,006_greenhouse_internal_communications_employer_br.txt,embedded engineer,Internal Communications & Employer Branding Trainee,partial,
+005_embedded_engineer_en.txt,007_greenhouse_engineering_manager_chat_platform.txt,embedded engineer,Engineering Manager - Chat Platform,partial,
+005_embedded_engineer_en.txt,008_lever_senior_design_verification_enginee.txt,embedded engineer,(Senior) Design Verification Engineer,good,
+005_embedded_engineer_en.txt,009_lever_member_of_technical_staff_data_scie.txt,embedded engineer,Member of Technical Staff (Data Science),partial,
+005_embedded_engineer_en.txt,010_teamtailor_senior_cloud_devops_engineer.txt,embedded engineer,Senior Cloud & DevOps Engineer,poor,
