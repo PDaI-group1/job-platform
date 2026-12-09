@@ -15,7 +15,13 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import BaseModel, ValidationError as PydanticValidationError
 
-from matching.worker import _DailyCap, _is_temporary, _process_one
+from matching.worker import (
+    _DailyCap,
+    _is_temporary,
+    _match_pending_cv,
+    _process_one,
+    _run_matching,
+)
 
 
 def _make_validation_error() -> PydanticValidationError:
@@ -248,6 +254,169 @@ class TestProcessOne:
 
 
 # ---------------------------------------------------------------------------
+# Unit: _process_one — match integration
+# ---------------------------------------------------------------------------
+
+
+class TestProcessOneMatching:
+    def test_run_matching_called_after_successful_save_done(self):
+        cap = _DailyCap(10)
+        conn = MagicMock()
+        mock_profile = MagicMock()
+        mock_profile.model_dump.return_value = {}
+
+        with (
+            patch("matching.worker.claim_next", return_value=(1, 1, "cv")),
+            patch("matching.worker.build_cv_profile", return_value=mock_profile),
+            patch("matching.worker.save_done", return_value=True),
+            patch("matching.worker._run_matching") as mock_run,
+        ):
+            _process_one(conn, cap)
+
+        mock_run.assert_called_once_with(conn, 1, mock_profile)
+
+    def test_run_matching_not_called_when_save_done_returns_false(self):
+        """CV deleted (save_done False) → matching skipped."""
+        cap = _DailyCap(10)
+        conn = MagicMock()
+        mock_profile = MagicMock()
+        mock_profile.model_dump.return_value = {}
+
+        with (
+            patch("matching.worker.claim_next", return_value=(1, 1, "cv")),
+            patch("matching.worker.build_cv_profile", return_value=mock_profile),
+            patch("matching.worker.save_done", return_value=False),
+            patch("matching.worker._run_matching") as mock_run,
+        ):
+            _process_one(conn, cap)
+
+        mock_run.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Unit: _run_matching
+# ---------------------------------------------------------------------------
+
+
+class TestRunMatching:
+    def test_exception_does_not_raise(self):
+        """Errors in _run_matching must not bubble up to the worker loop."""
+        conn = MagicMock()
+        with patch("matching.worker.load_job_requirements", side_effect=RuntimeError("db down")):
+            _run_matching(conn, 1, MagicMock())  # must not raise
+
+    def test_exception_rolls_back_and_returns_false(self):
+        conn = MagicMock()
+        with patch("matching.worker.load_job_requirements", side_effect=RuntimeError("db down")):
+            ok = _run_matching(conn, 1, MagicMock())
+        assert ok is False
+        conn.rollback.assert_called_once()
+
+    def test_fk_violation_logs_dropped(self, caplog):
+        conn = MagicMock()
+        with (
+            patch("matching.worker.load_job_requirements", return_value=[]),
+            patch("matching.worker.save_matches_for_cv", return_value=False),
+        ):
+            with caplog.at_level(logging.INFO, logger="matching.worker"):
+                _run_matching(conn, 42, MagicMock())
+        assert "dropped" in caplog.text
+
+    def test_success_returns_true(self):
+        conn = MagicMock()
+        with (
+            patch("matching.worker.load_job_requirements", return_value=[]),
+            patch("matching.worker.save_matches_for_cv", return_value=True),
+        ):
+            ok = _run_matching(conn, 5, MagicMock())
+        assert ok is True
+
+    def test_logs_job_count_on_success(self, caplog):
+        conn = MagicMock()
+        with (
+            patch("matching.worker.load_job_requirements", return_value=[(1, MagicMock()), (2, MagicMock())]),
+            patch("matching.worker.save_matches_for_cv", return_value=True),
+        ):
+            with caplog.at_level(logging.INFO, logger="matching.worker"):
+                _run_matching(conn, 5, MagicMock())
+        assert "2" in caplog.text  # n_jobs logged
+
+
+# ---------------------------------------------------------------------------
+# Unit: _match_pending_cv
+# ---------------------------------------------------------------------------
+
+
+class TestMatchPendingCv:
+    def _valid_profile_data(self) -> dict:
+        return {
+            "skills": [], "skill_matches": [], "experience": [],
+            "education": [], "languages": [],
+        }
+
+    def test_no_pending_cv_does_nothing(self):
+        conn = MagicMock()
+        conn.execute.return_value.fetchone.return_value = None
+        with patch("matching.worker._run_matching") as mock_run:
+            _match_pending_cv(conn, set())
+        mock_run.assert_not_called()
+
+    def test_picks_cv_and_calls_run_matching(self):
+        conn = MagicMock()
+        conn.execute.return_value.fetchone.return_value = (7, self._valid_profile_data())
+        with patch("matching.worker._run_matching", return_value=True) as mock_run:
+            _match_pending_cv(conn, set())
+        mock_run.assert_called_once()
+        assert mock_run.call_args[0][1] == 7  # cv_id
+
+    def test_invalid_profile_skips_run_matching_and_adds_to_skipped(self):
+        conn = MagicMock()
+        conn.execute.return_value.fetchone.return_value = (7, {"totally": "wrong"})
+        skipped: set[int] = set()
+        with patch("matching.worker._run_matching") as mock_run:
+            _match_pending_cv(conn, skipped)
+        mock_run.assert_not_called()
+        assert 7 in skipped
+
+    def test_matching_failure_adds_cv_to_skipped(self):
+        conn = MagicMock()
+        conn.execute.return_value.fetchone.return_value = (7, self._valid_profile_data())
+        skipped: set[int] = set()
+        with patch("matching.worker._run_matching", return_value=False):
+            _match_pending_cv(conn, skipped)
+        assert 7 in skipped
+
+    def test_db_error_does_not_raise(self):
+        conn = MagicMock()
+        conn.execute.side_effect = RuntimeError("connection lost")
+        _match_pending_cv(conn, set())  # must not raise
+
+    def test_db_error_rolls_back(self):
+        conn = MagicMock()
+        conn.execute.side_effect = RuntimeError("connection lost")
+        _match_pending_cv(conn, set())
+        conn.rollback.assert_called_once()
+
+    def test_skipped_cv_does_not_block_another(self):
+        """CV added to skipped is excluded; next call finds the second CV."""
+        conn = MagicMock()
+        valid = self._valid_profile_data()
+        # First call: CV 7 has invalid profile → added to skipped.
+        conn.execute.return_value.fetchone.side_effect = [
+            (7, {"bad": "data"}),
+            (8, valid),
+        ]
+        skipped: set[int] = set()
+
+        with patch("matching.worker._run_matching", return_value=True) as mock_run:
+            _match_pending_cv(conn, skipped)   # CV 7 fails
+            assert 7 in skipped
+            _match_pending_cv(conn, skipped)   # CV 8 is processed
+            mock_run.assert_called_once()
+            assert mock_run.call_args[0][1] == 8
+
+
+# ---------------------------------------------------------------------------
 # Unit: run() — backoff growth
 # ---------------------------------------------------------------------------
 
@@ -276,6 +445,7 @@ class TestRun:
             with (
                 patch("matching.worker._process_one", side_effect=mock_process),
                 patch("matching.worker._interruptible_sleep", side_effect=mock_sleep),
+                patch("matching.worker._match_pending_cv"),
                 patch("matching.worker.reset_stuck"),
                 patch("matching.worker.signal"),
             ):

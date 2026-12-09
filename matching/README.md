@@ -147,6 +147,40 @@ Saves results incrementally to `matching/cv_test_results.json`.
 
 ---
 
+## Job requirements
+
+Extracts structured requirements from job ad descriptions and stores them in
+`job_requirements` (migration 003). Run once — or on a schedule — to keep
+requirements up to date.
+
+### Run
+
+```bash
+python -m matching.enrich_jobs
+python -m matching.enrich_jobs --limit 5          # process at most 5 jobs
+python -m matching.enrich_jobs --dry-run          # list jobs without calling Gemini
+```
+
+Jobs are picked when they have no requirements row, their `content_hash` has
+changed since the last extraction (job ad text updated), or a previous
+extraction failed and was attempted fewer than 3 times.  Text is truncated to
+20 000 characters before being sent to Gemini.  A 13-second delay is added
+between requests to stay within the free-tier rate limit.
+
+After a successful extraction the script immediately re-matches all done CVs
+against the new job via `save_match_for_job`.
+
+### Configuration
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DATABASE_URL` | yes | — | PostgreSQL connection string |
+| `GEMINI_API_KEY` | yes | — | Gemini API key |
+| `GEMINI_MODEL` | no | `gemini-3.5-flash-lite` | Model to use |
+| `ENRICH_MAX_REQUESTS` | no | `15` | Gemini requests per run (free tier: 20/day shared with CV worker) |
+
+---
+
 ## CV worker
 
 Polls the database for pending CVs and builds their skills profiles.
@@ -187,6 +221,23 @@ Options:
 - Any other exception: permanent failure — only the exception class name is saved, never CV text.
 
 If a CV is deleted while being processed, the result is silently dropped. The worker never inserts rows.
+
+### CV-to-job matches
+
+After saving a CV profile (`done`), the worker immediately matches it against
+every active job that has extracted requirements, writing results to
+`cv_job_matches` and setting `cvs.matches_updated_at`.
+
+If the worker is restarted or a CV was processed before job requirements were
+available, `_match_pending_cv` picks it up: at the start of each polling loop
+the worker checks for one `done` CV with `matches_updated_at IS NULL` and
+runs matching for it.
+
+If a job's requirements change (new extraction via `enrich_jobs`), running
+`enrich_jobs` again triggers `save_match_for_job` to re-match all done CVs
+against the updated job.
+
+Matching uses no Gemini quota — only local `all-MiniLM-L6-v2` embeddings.
 
 ### Skill matching results
 

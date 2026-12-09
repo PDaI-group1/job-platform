@@ -167,6 +167,20 @@ select {
   line-height: 1.5;
 }
 
+.auth_error,
+.auth_nav_error {
+  color: #b42318;
+  font-size: 13px;
+}
+
+.auth_error {
+  margin: 0 0 18px;
+}
+
+.auth_nav_error {
+  max-width: 260px;
+}
+
 .auth_submit {
   min-height: 44px;
   border: 0;
@@ -175,6 +189,11 @@ select {
   color: #fff;
   font-weight: 600;
   cursor: pointer;
+}
+
+.auth_submit:disabled {
+  cursor: wait;
+  opacity: 0.7;
 }
 
 .auth_switch {
