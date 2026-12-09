@@ -47,6 +47,25 @@ def _band(score: float) -> str:
     return "poor"
 
 
+def _chance_agreement(matrix: dict[str, dict[str, int]], n: int) -> float:
+    """Expected agreement by chance from label and band marginals."""
+    if n == 0:
+        return 0.0
+    label_totals = {lb: sum(matrix[lb].values()) for lb in _BANDS}
+    band_totals = {b: sum(matrix[lb][b] for lb in _BANDS) for b in _BANDS}
+    return sum((label_totals[k] / n) * (band_totals[k] / n) for k in _BANDS)
+
+
+def _cohens_kappa(observed: float, expected: float) -> float | None:
+    """Cohen's kappa = (observed - expected) / (1 - expected).
+
+    Returns None when expected == 1 (degenerate: all items in one cell).
+    """
+    if expected >= 1.0:
+        return None
+    return (observed - expected) / (1.0 - expected)
+
+
 def _load_scores(results_path: Path) -> dict[tuple[str, str], float | None]:
     data = json.loads(results_path.read_text(encoding="utf-8"))
     return {(p["cv"], p["ad"]): p["score"] for p in data["pairs"]}
@@ -74,13 +93,15 @@ def evaluate(labels_path: Path, results_path: Path) -> dict:
         n_skipped     int   — rows with an empty label
         n_invalid     int   — rows with a non-empty unrecognised label
         n_unknown     int   — labelled rows with no matching pair in results
-        agree_count   int   — number of scored pairs where band == label
-        agreement     float — agree_count / n_scored  (0.0 when n_scored == 0)
-        matrix        dict  — matrix[label][band] = count  (3×3)
-        mean_scores   dict  — {label: mean_score | None}
-        disagreements list  — [{cv, ad, label, band, score, note}]
-        null_pairs    list  — [{cv, ad, cv_summary, job_title, label, note}]
-        unknown_pairs list  — rows whose (cv, ad) key is absent from results
+        agree_count      int        — number of scored pairs where band == label
+        agreement        float      — agree_count / n_scored  (0.0 when n_scored == 0)
+        chance_agreement float      — expected agreement by chance from marginals
+        kappa            float|None — Cohen's kappa; None when chance_agreement == 1
+        matrix           dict       — matrix[label][band] = count  (3×3)
+        mean_scores      dict       — {label: mean_score | None}
+        disagreements    list       — [{cv, ad, label, band, score, note}]
+        null_pairs       list       — [{cv, ad, cv_summary, job_title, label, note}]
+        unknown_pairs    list       — rows whose (cv, ad) key is absent from results
     """
     scores = _load_scores(results_path)
     all_rows = _read_labels(labels_path)
@@ -149,6 +170,8 @@ def evaluate(labels_path: Path, results_path: Path) -> dict:
             )
 
     agreement = agree_count / n_scored if n_scored > 0 else 0.0
+    chance = _chance_agreement(matrix, n_scored)
+    kappa = _cohens_kappa(agreement, chance)
 
     mean_scores: dict[str, float | None] = {}
     for lb in _BANDS:
@@ -164,6 +187,8 @@ def evaluate(labels_path: Path, results_path: Path) -> dict:
         "n_unknown": n_unknown,
         "agree_count": agree_count,
         "agreement": agreement,
+        "chance_agreement": chance,
+        "kappa": kappa,
         "matrix": matrix,
         "mean_scores": mean_scores,
         "disagreements": disagreements,
@@ -192,7 +217,11 @@ def _render_md(r: dict) -> str:
 
     if r["n_scored"] > 0:
         pct = r["agreement"] * 100
+        chance_pct = r["chance_agreement"] * 100
+        kappa = r["kappa"]
+        kappa_str = f"{kappa:.2f}" if kappa is not None else "— (expected == 1)"
         a(f"**Exact agreement: {pct:.1f}% ({r['agree_count']}/{r['n_scored']})**\n")
+        a(f"Chance agreement: {chance_pct:.1f}% · Cohen's kappa: {kappa_str}\n")
         a(f"Score bands: good ≥ {GOOD}, partial ≥ {PARTIAL}, poor < {PARTIAL}\n")
 
         a("## Confusion matrix\n")
@@ -255,7 +284,13 @@ def main() -> None:
         + (f"  Unknown: {r['n_unknown']}" if r["n_unknown"] else "")
     )
     if r["n_scored"] > 0:
-        print(f"Agreement: {r['agreement'] * 100:.1f}% ({r['agree_count']}/{r['n_scored']})")
+        kappa = r["kappa"]
+        kappa_str = f"{kappa:.2f}" if kappa is not None else "n/a"
+        print(
+            f"Agreement: {r['agreement'] * 100:.1f}% ({r['agree_count']}/{r['n_scored']})"
+            f"  Chance: {r['chance_agreement'] * 100:.1f}%"
+            f"  Kappa: {kappa_str}"
+        )
 
     md = _render_md(r)
     _HERE.mkdir(parents=True, exist_ok=True)

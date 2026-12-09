@@ -10,7 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from matching.eval.evaluate import GOOD, PARTIAL, _band, evaluate
+from matching.eval.evaluate import (
+    GOOD,
+    PARTIAL,
+    _band,
+    _chance_agreement,
+    _cohens_kappa,
+    evaluate,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -274,3 +281,79 @@ class TestEvaluate:
         assert r["n_null"] == 0        # must NOT be counted as null
         assert r["n_scored"] == 1
         assert len(r["unknown_pairs"]) == 1
+
+
+# ---------------------------------------------------------------------------
+# Unit: _chance_agreement and _cohens_kappa
+# ---------------------------------------------------------------------------
+
+
+def _make_matrix(cells: list[tuple[str, str, int]]) -> dict[str, dict[str, int]]:
+    """Build a 3×3 matrix from (label, band, count) tuples."""
+    m: dict[str, dict[str, int]] = {lb: {"good": 0, "partial": 0, "poor": 0} for lb in ["good", "partial", "poor"]}
+    for label, band, count in cells:
+        m[label][band] = count
+    return m
+
+
+class TestChanceAndKappa:
+    def test_chance_symmetric_disagreement(self):
+        # 4 pairs: good-good, good-poor, poor-good, poor-poor
+        # label marginals: good=2, poor=2 → Pe = (2/4)^2 + 0 + (2/4)^2 = 0.5
+        m = _make_matrix([("good", "good", 1), ("good", "poor", 1), ("poor", "good", 1), ("poor", "poor", 1)])
+        assert _chance_agreement(m, 4) == pytest.approx(0.5)
+
+    def test_kappa_zero_when_observed_equals_chance(self):
+        # Symmetric: observed = 0.5, chance = 0.5 → kappa = 0
+        m = _make_matrix([("good", "good", 1), ("good", "poor", 1), ("poor", "good", 1), ("poor", "poor", 1)])
+        chance = _chance_agreement(m, 4)
+        assert _cohens_kappa(0.5, chance) == pytest.approx(0.0)
+
+    def test_kappa_one_for_perfect_agreement(self):
+        # 3 pairs, one of each: perfect diagonal
+        # label marginals = band marginals = 1/3 each → Pe = 3 × (1/3)^2 = 1/3
+        m = _make_matrix([("good", "good", 1), ("partial", "partial", 1), ("poor", "poor", 1)])
+        chance = _chance_agreement(m, 3)
+        assert chance == pytest.approx(1 / 3)
+        assert _cohens_kappa(1.0, chance) == pytest.approx(1.0)
+
+    def test_kappa_none_when_expected_one(self):
+        # Degenerate: all items in one cell → Pe = 1
+        assert _cohens_kappa(1.0, 1.0) is None
+
+    def test_chance_zero_pairs(self):
+        m = _make_matrix([])
+        assert _chance_agreement(m, 0) == 0.0
+
+    def test_kappa_matches_actual_data(self):
+        # From results.md confusion matrix: n=40, Po=0.5
+        # Matrix row totals: good=8, partial=13, poor=19
+        # Matrix col totals: good=2, partial=13, poor=25
+        # Pe = (8*2 + 13*13 + 19*25) / 40^2 = (16+169+475)/1600 = 660/1600 = 0.4125
+        m = _make_matrix([
+            ("good",    "good",    2), ("good",    "partial", 4), ("good",    "poor",  2),
+            ("partial", "good",    0), ("partial", "partial", 4), ("partial", "poor",  9),
+            ("poor",    "good",    0), ("poor",    "partial", 5), ("poor",    "poor", 14),
+        ])
+        chance = _chance_agreement(m, 40)
+        assert chance == pytest.approx(0.4125)
+        kappa = _cohens_kappa(0.5, chance)
+        assert kappa == pytest.approx(0.0875 / 0.5875, rel=1e-4)  # ≈ 0.149
+
+    def test_evaluate_returns_kappa(self, tmp_path):
+        # Integration: evaluate() returns chance_agreement and kappa in result dict
+        labels = tmp_path / "labels.csv"
+        results = tmp_path / "results.json"
+        _write_labels(labels, [
+            _label("cv1.txt", "ad1.txt", "good"),
+            _label("cv1.txt", "ad2.txt", "poor"),
+        ])
+        _write_results(results, [
+            _pair("cv1.txt", "ad1.txt", 80.0),
+            _pair("cv1.txt", "ad2.txt", 10.0),
+        ])
+        r = evaluate(labels, results)
+        assert "chance_agreement" in r
+        assert "kappa" in r
+        # Perfect agreement: kappa = 1.0
+        assert r["kappa"] == pytest.approx(1.0)
