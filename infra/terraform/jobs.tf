@@ -10,14 +10,11 @@ locals {
     }
     matcher = {
       command = var.matcher_command
-      vcpu    = "0.25"
-      memory  = "512"
+      vcpu    = "0.5"
+      memory  = "2048"
       timeout = 3600
-      secrets = {
-        DATABASE_URL   = aws_ssm_parameter.database_url.arn
-        GEMINI_API_KEY = local.gemini_parameter_arn
-      }
-      env = { GEMINI_MODEL = var.gemini_model }
+      secrets = local.matching_secrets
+      env     = { GEMINI_MODEL = var.gemini_model }
     }
     migrate = {
       command = []
@@ -27,6 +24,11 @@ locals {
       secrets = { DATABASE_URL = aws_ssm_parameter.database_url.arn }
       env     = {}
     }
+  }
+
+  matching_secrets = {
+    DATABASE_URL   = aws_ssm_parameter.database_url.arn
+    GEMINI_API_KEY = local.gemini_parameter_arn
   }
 
   gemini_parameter_arn = "arn:aws:ssm:${local.region}:${local.account_id}:parameter/${trimprefix(var.gemini_api_key_parameter, "/")}"

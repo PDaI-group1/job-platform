@@ -44,3 +44,9 @@ foreach ($name in $Job) {
     Invoke-Native -FilePath 'docker' -ArgumentList @('push', "${repo}:latest")
     if ($commit) { Invoke-Native -FilePath 'docker' -ArgumentList @('push', "${repo}:$commit") }
 }
+
+if ($Job -contains 'matcher' -and $out.PSObject.Properties['worker_service']) {
+    Write-Step "Worker: restart $($out.worker_service) with the new image"
+    $null = Invoke-AwsJson @('ecs', 'update-service', '--region', $region,
+        '--cluster', $out.ecs_cluster, '--service', $out.worker_service, '--force-new-deployment')
+}
