@@ -1,11 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useParams,
+} from "react-router-dom";
 import "./App.css";
 import AppHeader from "./components/app_header";
 import JobsPage from "./pages/jobs_page";
 import JobDetailsPage from "./pages/job_details_page";
 import LoginPage from "./pages/login_page";
 import RegisterPage from "./pages/register_page";
+import CvPage from "./pages/cv_page";
 import {
   auth_api_error,
   get_current_user,
@@ -22,6 +29,16 @@ type app_session = {
   token: string;
   user: auth_user;
 };
+
+function JobDetailsRoute({ token }: { token: string | null }) {
+  const { id } = useParams();
+  return (
+    <JobDetailsPage
+      key={`${token ?? "guest"}:${id ?? ""}`}
+      token={token}
+    />
+  );
+}
 
 function App() {
   const [session, set_session] = useState<app_session | null>(null);
@@ -105,8 +122,28 @@ function App() {
       />
       <Routes>
         <Route path="/" element={<Navigate to="/jobs" replace />} />
-        <Route path="/jobs" element={<JobsPage />} />
-        <Route path="/jobs/:id" element={<JobDetailsPage />} />
+        <Route
+          path="/jobs"
+          element={
+            <JobsPage
+              key={session?.token ?? "guest"}
+              token={session?.token ?? null}
+            />
+          }
+        />
+        <Route
+          path="/jobs/:id"
+          element={<JobDetailsRoute token={session?.token ?? null} />}
+        />
+        <Route
+          path="/cv"
+          element={
+            <CvPage
+              key={session?.token ?? "guest"}
+              token={session?.token ?? null}
+            />
+          }
+        />
         <Route
           path="/login"
           element={<LoginPage on_login={sign_in} />}

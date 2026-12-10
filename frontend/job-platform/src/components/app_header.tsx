@@ -44,6 +44,9 @@ export default function AppHeader({
             <span role="status">Checking session...</span>
           ) : nickname ? (
             <>
+              <Link className="nav_back_link" to="/cv">
+                My CV
+              </Link>
               <span className="user_nickname">{nickname}</span>
               <button
                 className="nav_button nav_button_secondary"

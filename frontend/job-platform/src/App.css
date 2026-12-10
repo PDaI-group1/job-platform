@@ -293,16 +293,30 @@ select {
 
 .job_card {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
   padding: 20px 4px;
   border-top: 1px solid #eee;
   color: inherit;
-  text-decoration: none;
 }
 
 .job_card:hover {
   background: #fafafa;
+}
+
+.job_card_link {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.job_card_link:hover h3 {
+  text-decoration: underline;
 }
 
 .job_heading {
@@ -377,6 +391,230 @@ select {
 .job_meta strong {
   color: #222;
   font-size: 13px;
+}
+
+.job_match_score {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: #555;
+  font-size: 12px;
+}
+
+.job_match_score strong {
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: #e8f5eb;
+  color: #287a3d;
+}
+
+.save_job_button {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid #d7d9de;
+  border-radius: 6px;
+  background: white;
+  color: #222;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.save_job_button:hover:not(:disabled) {
+  background: #f5f6f8;
+}
+
+.save_job_button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.match_notice {
+  margin: 16px 0 8px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #4b5563;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cv_page_header {
+  margin-bottom: 24px;
+}
+
+.cv_upload_card,
+.cv_profile_card {
+  margin-bottom: 18px;
+}
+
+.cv_privacy_notice {
+  margin: 0 0 20px;
+  color: #666;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.cv_upload_form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.cv_upload_form > label:first-child {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cv_upload_form input[type="file"] {
+  max-width: 100%;
+}
+
+.cv_consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #555;
+  font-size: 13px;
+}
+
+.cv_consent input {
+  margin: 2px 0 0;
+}
+
+.cv_upload_submit {
+  padding: 0 16px;
+}
+
+.cv_profile_card > h2 {
+  margin-top: 0;
+}
+
+.cv_status_text {
+  color: #287a3d;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.profile_sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.profile_sections h3,
+.match_skill_group h3 {
+  margin: 12px 0 8px;
+  font-size: 14px;
+}
+
+.profile_sections ul {
+  margin: 0;
+  padding-left: 20px;
+  color: #555;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.profile_sections p {
+  color: #777;
+  font-size: 13px;
+}
+
+.cv_intro {
+  max-width: 600px;
+  margin: 30px auto;
+  text-align: center;
+}
+
+.cv_intro h1 {
+  margin-top: 0;
+}
+
+.cv_auth_links {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.cv_auth_links .nav_button {
+  min-width: 130px;
+}
+
+.details_save_button {
+  margin: 0 0 24px 10px;
+}
+
+.save_job_hint {
+  display: inline-block;
+  margin: 0 0 24px 12px;
+  color: #666;
+  font-size: 13px;
+}
+
+.match_details_card a,
+.match_notice a {
+  color: #334d7a;
+  font-weight: 600;
+}
+
+.match_summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #eee;
+}
+
+.match_summary strong {
+  color: #287a3d;
+  font-size: 20px;
+}
+
+.match_summary span {
+  color: #777;
+  font-size: 12px;
+}
+
+.match_skill_group {
+  margin-top: 14px;
+}
+
+.match_skill_list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.match_skill_list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid #f0f0f0;
+  color: #555;
+  font-size: 13px;
+}
+
+.skill_status {
+  flex: 0 0 auto;
+  text-transform: capitalize;
+}
+
+.skill_status_matched {
+  color: #287a3d;
+}
+
+.skill_status_partial {
+  color: #9a6700;
+}
+
+.skill_status_missing {
+  color: #b42318;
 }
 
 .empty_state {
@@ -500,8 +738,16 @@ select {
     flex-direction: column;
   }
 
+  .job_card_link {
+    flex-direction: column;
+  }
+
   .job_meta {
     align-items: flex-start;
+  }
+
+  .profile_sections {
+    grid-template-columns: 1fr;
   }
 
   .filters {
