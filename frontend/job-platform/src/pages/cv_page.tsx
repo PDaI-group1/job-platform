@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
+  delete_cv,
   get_cv,
   list_cvs,
   upload_cv,
@@ -86,6 +87,9 @@ export default function CvPage({ token }: CvPageProps) {
   const [loading_cv, set_loading_cv] = useState(Boolean(token));
   const [submitting, set_submitting] = useState(false);
   const [error, set_error] = useState<string | null>(null);
+  const [confirm_delete, set_confirm_delete] = useState(false);
+  const [deleting, set_deleting] = useState(false);
+  const [delete_error, set_delete_error] = useState<string | null>(null);
   const request_controller = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -108,6 +112,7 @@ export default function CvPage({ token }: CvPageProps) {
           );
           if (controller.signal.aborted) return;
           set_cv(latest_cv);
+          if (!controller.signal.aborted) set_loading_cv(false);
           while (
             latest_cv.status === "pending" ||
             latest_cv.status === "processing"
@@ -120,11 +125,15 @@ export default function CvPage({ token }: CvPageProps) {
         }
       } catch (request_error) {
         if (!controller.signal.aborted) {
-          set_error(
-            request_error instanceof Error
-              ? request_error.message
-              : "Unable to load your CV.",
-          );
+          if ((request_error as { status?: number }).status === 404) {
+            set_cv(null);
+          } else {
+            set_error(
+              request_error instanceof Error
+                ? request_error.message
+                : "Unable to load your CV.",
+            );
+          }
         }
       } finally {
         if (!controller.signal.aborted) set_loading_cv(false);
@@ -186,6 +195,37 @@ export default function CvPage({ token }: CvPageProps) {
     }
   }
 
+  async function handle_delete() {
+    if (!token || !cv) return;
+    request_controller.current?.abort();
+    set_deleting(true);
+    set_delete_error(null);
+    try {
+      await delete_cv(token, cv.id);
+      set_cv(null);
+      set_confirm_delete(false);
+      set_file(null);
+      set_error(null);
+      set_submitting(false);
+      set_loading_cv(false);
+    } catch (delete_request_error) {
+      if (
+        !(
+          delete_request_error instanceof DOMException &&
+          delete_request_error.name === "AbortError"
+        )
+      ) {
+        set_delete_error(
+          delete_request_error instanceof Error
+            ? delete_request_error.message
+            : "Could not delete CV.",
+        );
+      }
+    } finally {
+      set_deleting(false);
+    }
+  }
+
   if (!token) {
     return (
       <main className="details_container">
@@ -223,7 +263,15 @@ export default function CvPage({ token }: CvPageProps) {
           text and profile are stored until you delete your CV or account. To
           create your profile, email addresses and phone numbers are redacted,
           then the text (including your name) is sent to Google Gemini. Please
-          upload only if you agree.
+          read our{" "}
+          <a
+            href="https://github.com/PDaI-group1/job-platform/blob/main/docs/privacy.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            privacy notice
+          </a>{" "}
+          and upload only if you agree.
         </p>
 
         <form className="cv_upload_form" onSubmit={handle_upload}>
@@ -274,20 +322,68 @@ export default function CvPage({ token }: CvPageProps) {
         {loading_cv ? (
           <p role="status">Loading your latest CV...</p>
         ) : cv ? (
-          cv.status === "done" && cv.profile ? (
-            <>
-              <p className="cv_status_text">Profile ready</p>
-              <Profile profile={cv.profile} />
-            </>
-          ) : cv.status === "failed" ? (
-            <p className="auth_error">
-              {cv.error ?? "We could not analyse this CV."}
-            </p>
-          ) : (
-            <p role="status">
-              Your CV is being analysed. This page will update when it is ready.
-            </p>
-          )
+          <>
+            {cv.status === "done" && cv.profile ? (
+              <>
+                <p className="cv_status_text">Profile ready</p>
+                <Profile profile={cv.profile} />
+                <Link className="nav_back_link" to="/matches">
+                  See my matching jobs →
+                </Link>
+              </>
+            ) : cv.status === "failed" ? (
+              <p className="auth_error">
+                {cv.error ?? "We could not analyse this CV."}
+              </p>
+            ) : (
+              <p role="status">
+                Your CV is being analysed. This page will update when it is
+                ready.
+              </p>
+            )}
+            <div className="cv_delete_zone">
+              {delete_error && (
+                <p className="auth_error" role="alert">
+                  {delete_error}
+                </p>
+              )}
+              {confirm_delete ? (
+                <>
+                  <p>
+                    Are you sure? This deletes your CV, profile and matches.
+                  </p>
+                  <div className="delete_confirm">
+                    <button
+                      className="danger_button"
+                      type="button"
+                      disabled={deleting}
+                      onClick={handle_delete}
+                    >
+                      {deleting ? "Deleting…" : "Yes, delete"}
+                    </button>
+                    <button
+                      className="nav_button nav_button_secondary"
+                      type="button"
+                      onClick={() => {
+                        set_confirm_delete(false);
+                        set_delete_error(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button
+                  className="danger_button"
+                  type="button"
+                  onClick={() => set_confirm_delete(true)}
+                >
+                  Delete CV
+                </button>
+              )}
+            </div>
+          </>
         ) : (
           <p>Your profile will appear here after you upload a CV.</p>
         )}
