@@ -5,6 +5,7 @@ import {
   unsave_job,
   type match_list_item,
 } from "../services/cv_api";
+import { format_employment_type } from "../utils/format_job";
 import type { job } from "../types/job";
 
 type JobListProps = {
@@ -86,7 +87,7 @@ export default function JobList({
                   <div className="job_details">
                     <span>{job.location ?? "Location unknown"}</span>
                     <span>
-                      {job.employment_type?.replaceAll("_", " ") ??
+                      {format_employment_type(job.employment_type) ??
                         "Not specified"}
                     </span>
                     <span>{job.remote_type ?? "Not specified"}</span>

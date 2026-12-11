@@ -90,11 +90,12 @@ export default function CvPage({ token }: CvPageProps) {
   const [confirm_delete, set_confirm_delete] = useState(false);
   const [deleting, set_deleting] = useState(false);
   const [delete_error, set_delete_error] = useState<string | null>(null);
+  const load_controller = useRef<AbortController | null>(null);
   const request_controller = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    request_controller.current = controller;
+    load_controller.current = controller;
     if (!token) {
       return () => controller.abort();
     }
@@ -143,8 +144,9 @@ export default function CvPage({ token }: CvPageProps) {
     void load_current_cv();
     return () => {
       controller.abort();
-      request_controller.current?.abort();
-      request_controller.current = null;
+      if (load_controller.current === controller) {
+        load_controller.current = null;
+      }
     };
   }, [token]);
 
@@ -197,6 +199,7 @@ export default function CvPage({ token }: CvPageProps) {
 
   async function handle_delete() {
     if (!token || !cv) return;
+    load_controller.current?.abort();
     request_controller.current?.abort();
     set_deleting(true);
     set_delete_error(null);

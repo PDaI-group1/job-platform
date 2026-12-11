@@ -6,31 +6,59 @@ import {
   wait_for_poll,
   type match_list_item,
 } from "../services/cv_api";
+import { format_employment_type } from "../utils/format_job";
 
 type MatchesPageProps = { token: string | null };
 
-type matches_data = {
-  status: "waiting_for_profile" | "profile_failed" | "pending" | "ready";
-  data: match_list_item[];
-  pagination: {
-    page: number;
-    page_size: number;
-    total: number;
-    total_pages: number;
-  };
-};
+type matches_result = Awaited<ReturnType<typeof get_cv_matches>>;
 
 function ScoreBadge({ score }: { score: number }) {
   let cls = "score_badge ";
   if (score >= 70) cls += "score_good";
   else if (score >= 40) cls += "score_partial";
   else cls += "score_poor";
-  return <span className={cls}>{Math.round(score)}</span>;
+  return <span className={cls}>{Math.round(score)}%</span>;
+}
+
+function job_meta(job: match_list_item["job"]): string {
+  return [
+    job.company_name,
+    job.location,
+    format_employment_type(job.employment_type),
+    job.remote_type,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function MatchRow({ entry }: { entry: match_list_item }) {
+  const is_scored = entry.score !== null;
+  return (
+    <Link
+      to={`/jobs/${entry.job.id}`}
+      className={is_scored ? "match_row" : "match_row match_row_null"}
+    >
+      <div className="match_info">
+        <span className="match_title">{entry.job.title}</span>
+        <span className="match_meta">{job_meta(entry.job)}</span>
+        {!is_scored && (
+          <span className="match_note">
+            {entry.note ?? "Not enough requirements to score this job."}
+          </span>
+        )}
+      </div>
+      {is_scored ? (
+        <ScoreBadge score={entry.score!} />
+      ) : (
+        <span className="score_badge score_none">—</span>
+      )}
+    </Link>
+  );
 }
 
 export default function MatchesPage({ token }: MatchesPageProps) {
   const [cv_id, set_cv_id] = useState<number | null | undefined>(undefined);
-  const [matches, set_matches] = useState<matches_data | null>(null);
+  const [matches, set_matches] = useState<matches_result | null>(null);
   const [page, set_page] = useState(1);
   const [error, set_error] = useState<string | null>(null);
 
@@ -72,7 +100,7 @@ export default function MatchesPage({ token }: MatchesPageProps) {
           20,
         );
         if (controller.signal.aborted) return;
-        set_matches(result as matches_data);
+        set_matches(result);
         while (
           result.status === "waiting_for_profile" ||
           result.status === "pending"
@@ -86,7 +114,7 @@ export default function MatchesPage({ token }: MatchesPageProps) {
             20,
           );
           if (controller.signal.aborted) return;
-          set_matches(result as matches_data);
+          set_matches(result);
         }
       } catch (err) {
         if (!controller.signal.aborted) {
@@ -132,9 +160,23 @@ export default function MatchesPage({ token }: MatchesPageProps) {
   if (error) {
     return (
       <main className="dashboard">
-        <p className="empty_state" role="alert">
+        <div className="page_header">
+          <h1>My matches</h1>
+        </div>
+        <p className="auth_error" role="alert">
           {error}
         </p>
+        <button
+          className="nav_button nav_button_secondary"
+          type="button"
+          onClick={() => {
+            set_error(null);
+            set_cv_id(undefined);
+            set_matches(null);
+          }}
+        >
+          Try again
+        </button>
       </main>
     );
   }
@@ -209,8 +251,6 @@ export default function MatchesPage({ token }: MatchesPageProps) {
   }
 
   const { data, pagination } = matches;
-  const scored = data.filter((e) => e.score !== null);
-  const unscored = data.filter((e) => e.score === null);
 
   return (
     <main className="dashboard">
@@ -223,53 +263,8 @@ export default function MatchesPage({ token }: MatchesPageProps) {
         <p className="empty_state">No matches yet.</p>
       ) : (
         <div className="match_list">
-          {scored.map((entry) => (
-            <Link
-              key={entry.job.id}
-              to={`/jobs/${entry.job.id}`}
-              className="match_row"
-            >
-              <div className="match_info">
-                <span className="match_title">{entry.job.title}</span>
-                <span className="match_meta">
-                  {[
-                    entry.job.company_name,
-                    entry.job.location,
-                    entry.job.remote_type,
-                    entry.job.employment_type,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </div>
-              <ScoreBadge score={entry.score!} />
-            </Link>
-          ))}
-
-          {unscored.map((entry) => (
-            <Link
-              key={entry.job.id}
-              to={`/jobs/${entry.job.id}`}
-              className="match_row match_row_null"
-            >
-              <div className="match_info">
-                <span className="match_title">{entry.job.title}</span>
-                <span className="match_meta">
-                  {[
-                    entry.job.company_name,
-                    entry.job.location,
-                    entry.job.remote_type,
-                    entry.job.employment_type,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                <span className="match_note">
-                  {entry.note ?? "Not enough requirements to score this job."}
-                </span>
-              </div>
-              <span className="score_badge score_none">—</span>
-            </Link>
+          {data.map((entry) => (
+            <MatchRow key={entry.job.id} entry={entry} />
           ))}
         </div>
       )}
@@ -280,7 +275,10 @@ export default function MatchesPage({ token }: MatchesPageProps) {
             className="pagination_button"
             type="button"
             disabled={page <= 1}
-            onClick={() => set_page((p) => p - 1)}
+            onClick={() => {
+              set_page((p) => p - 1);
+              window.scrollTo({ top: 0 });
+            }}
           >
             Previous
           </button>
@@ -291,7 +289,10 @@ export default function MatchesPage({ token }: MatchesPageProps) {
             className="pagination_button"
             type="button"
             disabled={page >= pagination.total_pages}
-            onClick={() => set_page((p) => p + 1)}
+            onClick={() => {
+              set_page((p) => p + 1);
+              window.scrollTo({ top: 0 });
+            }}
           >
             Next
           </button>
