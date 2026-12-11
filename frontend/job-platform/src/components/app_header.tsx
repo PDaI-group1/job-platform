@@ -47,6 +47,9 @@ export default function AppHeader({
               <Link className="nav_back_link" to="/cv">
                 My CV
               </Link>
+              <Link className="nav_back_link" to="/matches">
+                My matches
+              </Link>
               <span className="user_nickname">{nickname}</span>
               <button
                 className="nav_button nav_button_secondary"

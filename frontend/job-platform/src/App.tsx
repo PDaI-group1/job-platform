@@ -13,6 +13,7 @@ import JobDetailsPage from "./pages/job_details_page";
 import LoginPage from "./pages/login_page";
 import RegisterPage from "./pages/register_page";
 import CvPage from "./pages/cv_page";
+import MatchesPage from "./pages/matches_page";
 import {
   auth_api_error,
   get_current_user,
@@ -107,9 +108,12 @@ function App() {
   }
 
   async function sign_out() {
-    if (session) await logout(session.token);
-    window.localStorage.removeItem(auth_storage_key);
-    set_session(null);
+    try {
+      if (session) await logout(session.token);
+    } finally {
+      window.localStorage.removeItem(auth_storage_key);
+      set_session(null);
+    }
   }
 
   return (
@@ -139,6 +143,15 @@ function App() {
           path="/cv"
           element={
             <CvPage
+              key={session?.token ?? "guest"}
+              token={session?.token ?? null}
+            />
+          }
+        />
+        <Route
+          path="/matches"
+          element={
+            <MatchesPage
               key={session?.token ?? "guest"}
               token={session?.token ?? null}
             />
