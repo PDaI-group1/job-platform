@@ -160,19 +160,31 @@ export async function upload_cv(
   return (await response.json()) as Pick<cv_record, "id" | "status">;
 }
 
+export async function delete_cv(token: string, cv_id: number) {
+  await api_request(`/cvs/${cv_id}`, token, { method: "DELETE" });
+}
+
 export async function get_cv_matches(
   token: string,
   cv_id: number,
   signal?: AbortSignal,
+  page: number = 1,
+  page_size: number = 100,
 ) {
   const response = await api_request(
-    `/cvs/${cv_id}/matches?page_size=100`,
+    `/cvs/${cv_id}/matches?page=${page}&page_size=${page_size}`,
     token,
     { signal },
   );
   return (await response.json()) as {
     status: Exclude<match_status, "no_cv">;
     data: match_list_item[];
+    pagination: {
+      page: number;
+      page_size: number;
+      total: number;
+      total_pages: number;
+    };
   };
 }
 

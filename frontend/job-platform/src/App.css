@@ -717,9 +717,165 @@ select {
   overflow-wrap: anywhere;
 }
 
+/* ---- delete CV ---- */
+
+.cv_delete_zone {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid #eee;
+}
+
+.cv_delete_zone p {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.danger_button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid #b42318;
+  border-radius: 6px;
+  background: #fff;
+  color: #b42318;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.danger_button:hover {
+  background: #fdf2f2;
+}
+
+.danger_button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.delete_confirm {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ---- matches page ---- */
+
+.match_list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 16px;
+}
+
+.match_row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 4px;
+  border-top: 1px solid #eee;
+  color: inherit;
+  text-decoration: none;
+}
+
+.match_row:hover {
+  background: #fafafa;
+}
+
+.match_row_null {
+  opacity: 0.6;
+}
+
+.match_info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.match_title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #222;
+}
+
+.match_meta {
+  font-size: 12px;
+  color: #777;
+}
+
+.match_note {
+  font-size: 12px;
+  color: #999;
+  font-style: italic;
+}
+
+.score_badge {
+  flex-shrink: 0;
+  min-width: 40px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.score_good {
+  background: #e8f5eb;
+  color: #287a3d;
+}
+
+.score_partial {
+  background: #fef9e7;
+  color: #9a6700;
+}
+
+.score_poor {
+  background: #fdf2f2;
+  color: #b42318;
+}
+
+.score_none {
+  background: #f1f2f3;
+  color: #888;
+}
+
+.pagination_controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+  font-size: 14px;
+  color: #555;
+}
+
+.pagination_button {
+  padding: 8px 14px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: #fff;
+  color: #333;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pagination_button:hover:not(:disabled) {
+  background: #f5f6f8;
+}
+
+.pagination_button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 @media (max-width: 700px) {
   .user_nickname {
     max-width: 120px;
+  }
+
+  .account_actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .auth_card {
