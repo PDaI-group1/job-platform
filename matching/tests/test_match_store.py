@@ -34,6 +34,12 @@ def _empty_reqs() -> JobRequirements:
     )
 
 
+def _conn() -> tuple[MagicMock, MagicMock]:
+    conn = MagicMock(spec=psycopg.Connection)
+    cur = conn.cursor.return_value.__enter__.return_value
+    return conn, cur
+
+
 def _mock_result(score: float | None = 50.0) -> MatchResult:
     return MatchResult(score=score, must_have=[], nice_to_have=[], languages=[])
 
@@ -45,15 +51,15 @@ def _mock_result(score: float | None = 50.0) -> MatchResult:
 
 class TestSaveMatchesForCv:
     def test_saves_rows_and_sets_matches_updated_at(self):
-        conn = MagicMock()
+        conn, cur = _conn()
         jobs = [(1, _empty_reqs()), (2, _empty_reqs())]
 
         with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
             result = save_matches_for_cv(conn, 42, _empty_profile(), jobs)
 
         assert result is True
-        conn.executemany.assert_called_once()
-        rows_written = conn.executemany.call_args[0][1]
+        cur.executemany.assert_called_once()
+        rows_written = cur.executemany.call_args[0][1]
         assert len(rows_written) == 2
         # Both rows reference the correct cv_id
         assert all(r[0] == 42 for r in rows_written)
@@ -63,18 +69,18 @@ class TestSaveMatchesForCv:
         conn.commit.assert_called_once()
 
     def test_empty_jobs_still_sets_matches_updated_at(self):
-        conn = MagicMock()
+        conn, cur = _conn()
         result = save_matches_for_cv(conn, 42, _empty_profile(), [])
 
         assert result is True
-        conn.executemany.assert_not_called()
+        cur.executemany.assert_not_called()
         sql = conn.execute.call_args[0][0]
         assert "matches_updated_at" in sql
         conn.commit.assert_called_once()
 
     def test_fk_violation_returns_false_and_rolls_back(self):
-        conn = MagicMock()
-        conn.executemany.side_effect = psycopg.errors.ForeignKeyViolation()
+        conn, cur = _conn()
+        cur.executemany.side_effect = psycopg.errors.ForeignKeyViolation()
 
         with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
             result = save_matches_for_cv(conn, 99, _empty_profile(), [(1, _empty_reqs())])
@@ -85,24 +91,24 @@ class TestSaveMatchesForCv:
 
     def test_score_stored_per_job(self):
         """score column comes from MatchResult.score."""
-        conn = MagicMock()
+        conn, cur = _conn()
         with patch("matching.match_store.match_cv_to_job", return_value=_mock_result(score=75.0)):
             save_matches_for_cv(conn, 1, _empty_profile(), [(10, _empty_reqs())])
 
-        rows = conn.executemany.call_args[0][1]
+        rows = cur.executemany.call_args[0][1]
         assert rows[0][2] == 75.0  # score column
 
     def test_null_score_stored_when_no_must_haves(self):
-        conn = MagicMock()
+        conn, cur = _conn()
         with patch("matching.match_store.match_cv_to_job", return_value=_mock_result(score=None)):
             save_matches_for_cv(conn, 1, _empty_profile(), [(10, _empty_reqs())])
 
-        rows = conn.executemany.call_args[0][1]
+        rows = cur.executemany.call_args[0][1]
         assert rows[0][2] is None
 
     def test_generic_error_rolls_back_and_reraises(self):
-        conn = MagicMock()
-        conn.executemany.side_effect = RuntimeError("unexpected")
+        conn, cur = _conn()
+        cur.executemany.side_effect = RuntimeError("unexpected")
 
         with pytest.raises(RuntimeError):
             with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
@@ -112,8 +118,8 @@ class TestSaveMatchesForCv:
 
     def test_connection_usable_after_error(self):
         """After rollback, the connection is reusable for the next call."""
-        conn = MagicMock()
-        conn.executemany.side_effect = RuntimeError("db error")
+        conn, cur = _conn()
+        cur.executemany.side_effect = RuntimeError("db error")
 
         with pytest.raises(RuntimeError):
             with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
@@ -121,7 +127,7 @@ class TestSaveMatchesForCv:
 
         conn.rollback.assert_called_once()
         # Reset — connection is clean after rollback.
-        conn.executemany.side_effect = None
+        cur.executemany.side_effect = None
         with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
             result = save_matches_for_cv(conn, 2, _empty_profile(), [(1, _empty_reqs())])
         assert result is True
@@ -134,34 +140,34 @@ class TestSaveMatchesForCv:
 
 class TestSaveMatchForJob:
     def test_returns_count_of_rows(self):
-        conn = MagicMock()
+        conn, cur = _conn()
         cvs = [(1, _empty_profile()), (2, _empty_profile())]
 
         with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
             n = save_match_for_job(conn, 10, _empty_reqs(), cvs)
 
         assert n == 2
-        conn.executemany.assert_called_once()
+        cur.executemany.assert_called_once()
         conn.commit.assert_called_once()
 
     def test_does_not_set_matches_updated_at(self):
-        conn = MagicMock()
+        conn, _ = _conn()
         with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):
             save_match_for_job(conn, 10, _empty_reqs(), [(1, _empty_profile())])
 
         conn.execute.assert_not_called()
 
     def test_empty_cvs_returns_zero_without_db_call(self):
-        conn = MagicMock()
+        conn, cur = _conn()
         n = save_match_for_job(conn, 10, _empty_reqs(), [])
 
         assert n == 0
-        conn.executemany.assert_not_called()
+        cur.executemany.assert_not_called()
         conn.commit.assert_not_called()
 
     def test_generic_error_rolls_back_and_reraises(self):
-        conn = MagicMock()
-        conn.executemany.side_effect = RuntimeError("unexpected")
+        conn, cur = _conn()
+        cur.executemany.side_effect = RuntimeError("unexpected")
 
         with pytest.raises(RuntimeError):
             with patch("matching.match_store.match_cv_to_job", return_value=_mock_result()):

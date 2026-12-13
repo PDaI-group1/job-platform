@@ -79,6 +79,11 @@ def _embed_memory(texts: list[str]) -> np.ndarray:
     return np.array([_memory_cache[t] for t in texts], dtype=np.float32)
 
 
+def _vector_to_array(value: object) -> np.ndarray:
+    to_numpy = getattr(value, "to_numpy", None)
+    return np.asarray(to_numpy() if to_numpy else value, dtype=np.float32)
+
+
 def _embed_db(texts: list[str], db_url: str) -> np.ndarray:
     import psycopg
     from pgvector.psycopg import register_vector
@@ -91,7 +96,7 @@ def _embed_db(texts: list[str], db_url: str) -> np.ndarray:
             " WHERE model = %s AND skill = ANY(%s)",
             (EMBEDDING_MODEL, texts),
         ).fetchall()
-        cached: dict[str, np.ndarray] = {row[0]: np.asarray(row[1], dtype=np.float32) for row in rows}
+        cached: dict[str, np.ndarray] = {row[0]: _vector_to_array(row[1]) for row in rows}
 
         new = _encode_missing(texts, cached)
         if new:

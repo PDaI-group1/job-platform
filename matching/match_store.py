@@ -30,6 +30,11 @@ _UPSERT_SQL = """
 """
 
 
+def _upsert_matches(conn: psycopg.Connection, match_rows: list[tuple]) -> None:
+    with conn.cursor() as cur:
+        cur.executemany(_UPSERT_SQL, match_rows)
+
+
 def load_job_requirements(conn: psycopg.Connection) -> list[tuple[int, JobRequirements]]:
     """Return (job_id, requirements) for all active jobs with done requirements."""
     rows = conn.execute(
@@ -72,7 +77,7 @@ def save_matches_for_cv(
         )
     try:
         if match_rows:
-            conn.executemany(_UPSERT_SQL, match_rows)
+            _upsert_matches(conn, match_rows)
         conn.execute(
             "UPDATE cvs SET matches_updated_at = now() WHERE id = %s",
             (cv_id,),
@@ -109,7 +114,7 @@ def save_match_for_job(
     if not match_rows:
         return 0
     try:
-        conn.executemany(_UPSERT_SQL, match_rows)
+        _upsert_matches(conn, match_rows)
         conn.commit()
         return len(match_rows)
     except Exception:
