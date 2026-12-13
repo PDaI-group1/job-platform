@@ -61,6 +61,7 @@ export default function MatchesPage({ token }: MatchesPageProps) {
   const [matches, set_matches] = useState<matches_result | null>(null);
   const [page, set_page] = useState(1);
   const [error, set_error] = useState<string | null>(null);
+  const [reload_key, set_reload_key] = useState(0);
 
   useEffect(() => {
     if (!token) return;
@@ -82,7 +83,7 @@ export default function MatchesPage({ token }: MatchesPageProps) {
     }
     void load_cv();
     return () => controller.abort();
-  }, [token]);
+  }, [token, reload_key]);
 
   useEffect(() => {
     if (!token || cv_id == null) return;
@@ -126,7 +127,7 @@ export default function MatchesPage({ token }: MatchesPageProps) {
     }
     void load_matches();
     return () => controller.abort();
-  }, [cv_id, token, page]);
+  }, [cv_id, token, page, reload_key]);
 
   if (!token) {
     return (
@@ -171,8 +172,9 @@ export default function MatchesPage({ token }: MatchesPageProps) {
           type="button"
           onClick={() => {
             set_error(null);
-            set_cv_id(undefined);
             set_matches(null);
+            set_cv_id(undefined);
+            set_reload_key((k) => k + 1);
           }}
         >
           Try again
