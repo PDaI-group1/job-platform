@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
-from matching.embeddings import EMBEDDING_MODEL, cos_sim_matrix, embed
+from matching.embeddings import EMBEDDING_MODEL, _vector_to_array, cos_sim_matrix, embed
 
 
 # ---------------------------------------------------------------------------
@@ -174,7 +174,7 @@ class TestDbIntegration:
                     (EMBEDDING_MODEL, skill),
                 ).fetchone()
             assert row is not None
-            np.testing.assert_array_almost_equal(result1[0], np.asarray(row[0], dtype=np.float32), decimal=5)
+            np.testing.assert_array_almost_equal(result1[0], _vector_to_array(row[0]), decimal=5)
 
             result2 = embed([skill])
             np.testing.assert_array_almost_equal(result1[0], result2[0], decimal=5)
@@ -186,3 +186,16 @@ class TestDbIntegration:
                     (EMBEDDING_MODEL, skill),
                 )
                 conn.commit()
+
+
+class TestVectorToArray:
+    def test_pgvector_vector_object(self):
+        Vector = pytest.importorskip("pgvector").Vector
+        result = _vector_to_array(Vector([0.5, 1.0, 2.0]))
+        assert result.dtype == np.float32
+        np.testing.assert_array_equal(result, np.array([0.5, 1.0, 2.0], dtype=np.float32))
+
+    def test_numpy_array(self):
+        result = _vector_to_array(np.array([1.0, 2.0], dtype=np.float64))
+        assert result.dtype == np.float32
+        np.testing.assert_array_equal(result, np.array([1.0, 2.0], dtype=np.float32))
