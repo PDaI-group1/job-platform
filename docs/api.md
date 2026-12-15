@@ -1,303 +1,272 @@
-# Job platform API
+# SkillMarket API
 
-REST API for job postings, user accounts and CVs, backed by PostgreSQL. Code lives in _backend/_.
+[Backend guide](Common.md) · [Jobs](#jobs) · [Accounts](#accounts) · [CVs](#cvs) · [Matches](#matches) · [Applications](#applications) · [Errors](#errors)
 
-Base URL locally: **http://localhost:3000**. All responses are JSON in _snake_case_.
-A job object has exactly the fields described in [data-model.md](data-model.md).
+The local API runs at `http://localhost:3000`. For AWS, use the [deployed API address](infra.md#before-a-release). JSON fields use `snake_case`. A `204` response has no body, so skip JSON parsing for that response.
 
-## Endpoints
+Public requests include health, jobs, catalogue totals, registration and login. For everything else, send `Authorization: Bearer <token>`. Use `Content-Type: application/json` for JSON bodies. CV uploads use a multipart form.
 
-| Method | Path | Description |
-|---|---|---|
-| GET | `/health` | Service status; OK only when the database is reachable |
-| GET | `/jobs` | Paginated list of jobs, newest first, with search and filters |
-| GET | `/jobs/:id` | One job by internal _id_ |
-| GET | `/stats` | Catalog totals for the dashboard cards |
-| POST | `/auth/register` | Create an account and log in |
-| POST | `/auth/login` | Log in with nickname or email |
-| POST | `/auth/logout` | 🔒 End the current session |
-| GET | `/auth/me` | 🔒 The logged-in user |
-| DELETE | `/auth/me` | 🔒 Delete the account and all of its data |
-| POST | `/cvs` | 🔒 Upload a CV as PDF; the text is extracted and queued for profiling |
-| GET | `/cvs` | 🔒 The user's CVs, newest first |
-| GET | `/cvs/:id` | 🔒 Processing status and, when done, the skills profile |
-| DELETE | `/cvs/:id` | 🔒 Delete a CV with its text and profile |
-| GET | `/cvs/:id/matches` | 🔒 How well the CV fits each job, best first |
-| GET | `/jobs/:id/match` | 🔒 How well the user's newest CV fits one job |
-| GET | `/applications` | 🔒 Saved jobs and tracked applications |
-| GET | `/applications/:job_id` | 🔒 The user's application for one job |
-| PUT | `/applications/:job_id` | 🔒 Save a job, or change its status or note |
-| DELETE | `/applications/:job_id` | 🔒 Unsave a job / stop tracking it |
-
-🔒 needs a logged-in user: header `Authorization: Bearer <token>` (see [Accounts](#accounts)).
+## Jobs
 
 ### GET /health
 
-| Status | Body |
-|---|---|
-| 200 | `{"status": "ok"}` |
-| 503 | `{"status": "error", "database": "unreachable"}` |
+The API checks its database connection. A healthy response is `200` with `{"status":"ok"}`. If the check fails, you get `503` with `{"status":"error","database":"unreachable"}`. This endpoint uses its own error format.
 
 ### GET /jobs
 
-All query parameters are optional and combine with AND. Unknown parameters are ignored.
-Empty values (e.g. `q=`) are treated as not set. Each parameter may appear only once.
+To find active hybrid developer roles in Oulu, try this request.
 
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `page` | integer 1–100000 | `1` | Page number, 1-based |
-| `page_size` | integer 1–100 | `20` | Jobs per page |
-| `q` | string, max 200 chars | — | Case-insensitive substring search in `title`, `description`, `company_name` and `location` |
-| `location` | string, max 100 chars | — | Case-insensitive substring of `location`, e.g. `oulu` matches `"Oulu"` and `"Helsinki, Oulu"` |
-| `employment_type` | enum | — | `full_time`, `part_time`, `internship`, `temporary`, `contract` |
-| `remote_type` | enum | — | `onsite`, `hybrid`, `remote` |
-| `is_active` | `true` \| `false` | — | Without it both active and inactive jobs are returned |
-| `sort` | `newest` \| `company_name` | `newest` | Order of the results, see below |
+```http
+GET /jobs?q=developer&location=oulu&remote_type=hybrid&is_active=true&sort=company_name
+```
 
-**Order:**
+Filters work together. Leave a filter out when the user selects “All”. Sending `employment_type=all` returns `400`. Empty values and unknown parameters are ignored. Send each supported parameter only once.
 
-| `sort` | Order |
-|---|---|
-| `newest` | `published_at` descending, jobs without `published_at` last |
-| `company_name` | `company_name` A–Z ignoring case, jobs without a company last; then newest first |
+| Parameter | What it does |
+| --- | --- |
+| `q` | Searches the title, description, company and location. Up to 200 characters. |
+| `location` | Matches part of a location. For example, `oulu` finds both “Oulu” and “Helsinki, Oulu”. Up to 100 characters. |
+| `employment_type` | Accepts `full_time`, `part_time`, `internship`, `temporary` or `contract`. |
+| `remote_type` | Accepts `onsite`, `hybrid` or `remote`. |
+| `is_active` | Use `true` for active jobs or `false` for inactive ones. Omit it to see both. |
+| `sort` | Defaults to `newest`. Use `company_name` for alphabetical order, then newest within each company. |
+| `page` | Starts at 1. Maximum 100,000. |
+| `page_size` | Defaults to 20. Accepts 1–100. |
 
-Both end with `id` descending, so the order is stable between pages.
+Both text filters ignore case and treat `%` and `_` literally. Sorting puts missing dates or company names last for the relevant key. Company names sort without regard to case. A descending job ID breaks ties.
 
-**Response 200:**
+A successful search returns `200`. This example shows a shortened job object. See the [complete job](data-model.md#example-record) for all 22 fields.
 
 ```json
 {
   "data": [
-    { "id": 3, "title": "Ohjelmistokehittäjä, harjoittelu", "...": "all job fields" }
+    { "id": 3, "title": "Junior Python Developer", "location": "Oulu" }
   ],
-  "pagination": {
-    "page": 1,
-    "page_size": 20,
-    "total": 8,
-    "total_pages": 1
-  }
+  "pagination": { "page": 1, "page_size": 20, "total": 1, "total_pages": 1 }
 }
 ```
 
-`total` is the number of jobs matching the filters. A page past the end returns `"data": []` with status 200.
-
-Example: `GET /jobs?q=developer&location=oulu&employment_type=full_time&sort=company_name&page=1&page_size=20`
+Show `pagination.total` next to the search box. The length of `data` only tells you how many jobs are on this page. A page beyond the last result returns `200` with an empty array.
 
 ### GET /jobs/:id
 
-| Status | When |
-|---|---|
-| 200 | The job object (not wrapped), see the example in [data-model.md](data-model.md#example-record) |
-| 400 | `id` is not a positive integer |
-| 404 | No job with this `id` |
-
-Inactive jobs are returned too, with `"is_active": false`.
+Pass the internal job ID. You receive the job object directly with `200`, including inactive jobs with `is_active: false`. An invalid ID returns `400` and a missing job returns `404`.
 
 ### GET /stats
 
-Totals for the whole catalog. Search and filters do not affect them; the number of
-search results is `pagination.total` of `GET /jobs`. Query parameters are ignored.
-
-**Response 200:**
+This endpoint counts the whole catalogue. It ignores query parameters. For example, a `200` response might contain the following totals.
 
 ```json
-{
-  "total": 150,
-  "active": 132,
-  "companies": 24
-}
+{ "total": 150, "active": 132, "companies": 24 }
 ```
 
-| Field | Description |
-|---|---|
-| `total` | All jobs in the database, active and inactive |
-| `active` | Jobs with `is_active = true` |
-| `companies` | Distinct `company_name` values, ignoring case and surrounding spaces; jobs without a company are not counted |
-
-Errors: `503` / `500` as for the other endpoints.
+`total` includes inactive jobs. The company count ignores case, surrounding spaces and missing names. The current web app does not call this endpoint.
 
 ## Accounts
 
-Simple user accounts (#23). A session is a random token that the client sends as
-`Authorization: Bearer <token>`. Only its SHA-256 is stored, and passwords only as scrypt
-hashes. A session lasts 30 days; logging out ends it.
-
-| Field | Rule |
-|---|---|
-| `nickname` | 3–30 characters: letters, digits, `_`, `.`, `-`; unique ignoring case |
-| `email` | a valid email address, at most 254 characters; unique ignoring case |
-| `password` | 8–128 characters |
-
 ### POST /auth/register
 
-Body (JSON): `{ "nickname": "maija_e", "email": "maija@example.com", "password": "…" }`
+Registration signs the user in immediately. Use a unique nickname and email. Both checks ignore case.
 
-**Response 201** (the user is logged in at once):
+| Field | Rules |
+| --- | --- |
+| `nickname` | 3–30 characters. Use ASCII letters, digits, underscores, dots or hyphens. |
+| `email` | A valid address up to 254 characters. |
+| `password` | 8–128 characters. |
+
+```json
+{ "nickname": "maija_e", "email": "maija@example.com", "password": "<your-password>" }
+```
+
+The API returns `201` and a session that lasts 30 days. The example token below is shortened.
 
 ```json
 {
-  "user": { "id": 7, "nickname": "maija_e", "email": "maija@example.com", "created_at": "2026-12-07T10:00:00.000Z" },
-  "token": "q2Xb…43 characters…",
+  "user": {
+    "id": 7,
+    "nickname": "maija_e",
+    "email": "maija@example.com",
+    "created_at": "2026-12-07T10:00:00.000Z"
+  },
+  "token": "q2Xb…",
   "expires_at": "2027-01-06T10:00:00.000Z"
 }
 ```
 
-| Status | `code` | When |
-|---|---|---|
-| 400 | `invalid_parameter` | A field is missing or breaks the rules; `details.parameter` names it |
-| 409 | `already_exists` | Nickname or email is taken; `details.parameter` says which |
+Look at `error.details.parameter` to highlight a field that failed validation (`400`) or a nickname or email already in use (`409`).
 
 ### POST /auth/login
 
-Body (JSON): `{ "nickname": "maija_e", "password": "…" }`. `nickname` may also be the email.
+Put the login value in **`nickname`**, even when the user enters an email address.
 
-**Response 200:** the same shape as for register. Wrong nickname or password: **401**
-`invalid_credentials`, with the same message in both cases.
+```json
+{ "nickname": "maija@example.com", "password": "<your-password>" }
+```
 
-### POST /auth/logout
-
-🔒 Ends the session of the token that was sent. **204**.
+Success returns `200` with the same fields as registration. An incorrect login or password returns `401 invalid_credentials`.
 
 ### GET /auth/me
 
-🔒 **200** `{ "user": { "id", "nickname", "email", "created_at" } }`. Use it on page load to
-check whether a saved token is still valid; **401** means the user has to log in again.
+Call this when the page loads. A valid session returns `200` with the same `user` object as registration, without issuing a new token. On `401`, ask the user to sign in again.
+
+### POST /auth/logout
+
+Ends the session for the supplied token and returns `204`. Sessions on other devices stay active.
 
 ### DELETE /auth/me
 
-🔒 Deletes the account and everything that belongs to it: sessions, CVs with their profiles and
-matches, and applications (#26). Body (JSON): `{ "password": "…" }`, asked again so that a
-session token alone is not enough. **204**; **400** without a password; **401**
-`invalid_credentials` for a wrong password. What is stored and deleted:
-[privacy.md](privacy.md).
+Confirm deletion by sending `{"password":"<your-password>"}` with the session token in the header. A missing password returns `400`. An incorrect password returns `401 invalid_credentials`.
+
+On `204` the account, sessions, CVs, profiles, matches and applications are gone. See [what deletion covers](privacy.md#deleting-your-data).
 
 ## CVs
 
-Upload a CV (#18). Every CV endpoint needs a logged-in user, and a CV is visible only to the
-account that uploaded it. The API extracts the text from the PDF and stores only the text; the
-PDF and its file name are not kept. A separate worker builds the skills profile; how the two
-work together is described in [cv-processing.md](cv-processing.md).
-
-> The polling interval (3 seconds) is a proposal.
-
 ### POST /cvs
 
-`multipart/form-data` with exactly one field, `file`: the PDF, at most 4 MB (the AWS request limit, see `max_pdf_mb` in `cv_routes.ts`).
+Send one PDF up to **4 MB** as the only form field, `file`. In a browser, let `fetch` set the multipart boundary. This example assumes `file` is the PDF selected by the user and `token` is the current session token.
 
-**Response 201:**
+```js
+const form = new FormData()
+form.append("file", file)
+
+const response = await fetch("http://localhost:3000/cvs", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${token}` },
+  body: form
+})
+const result = await response.json()
+```
+
+A `201` means the API extracted the text and queued the CV. The worker builds the profile in the background. `text_length` counts characters after normalization.
 
 ```json
 {
   "id": 12,
   "status": "pending",
   "text_length": 1834,
-  "created_at": "2026-11-28T10:15:00.000Z"
+  "created_at": "2026-12-07T10:15:00.000Z"
 }
 ```
 
-`text_length` is the number of characters of the extracted text.
+If the upload fails validation, the API saves nothing.
 
-The text keeps the PDF's line breaks (LF), Finnish and other letters as they are; empty lines
-between paragraphs are not kept. A PDF is rejected before anything is stored when:
-
-| Status | `code` | When |
-|---|---|---|
-| 400 | `invalid_parameter` | No file, more than one file, other form fields, or a field other than `file` |
-| 413 | `file_too_large` | The file is larger than 4 MB (`details.max_bytes`) |
-| 415 | `unsupported_file_type` | The file is not a PDF (checked by content, not by name) |
-| 422 | `invalid_pdf` | The PDF is damaged or password-protected |
-| 422 | `cv_no_text` | No text could be extracted, e.g. a scanned document |
-| 422 | `cv_text_too_long` | More than 30 000 characters of text (`details.max_length`); the text is not cut |
+| HTTP | Error code | What to change |
+| --- | --- | --- |
+| 400 | `invalid_parameter` | Send a single field named `file` with one PDF. |
+| 413 | `file_too_large` | Use a smaller file. The limit in bytes is `details.max_bytes`. |
+| 415 | `unsupported_file_type` | Export a PDF. The API checks the contents, so renaming a file won’t help. |
+| 422 | `invalid_pdf` | Replace a damaged PDF or export it without password protection. |
+| 422 | `cv_no_text` | Use a PDF with selectable text. An image-only scan has no text to extract. |
+| 422 | `cv_text_too_long` | Shorten the CV to 30,000 characters or fewer. See `details.max_length`. The API never truncates the text. |
 
 ### GET /cvs
 
-🔒 **200** `{ "data": [ <CV>, … ] }`, the user's CVs newest first, each in the shape of
-`GET /cvs/:id`. Use the first one as the current CV.
+Returns `200` with the signed-in user’s CVs in `data`, newest first. Each item has the same fields as the detail response. After a reload, check whether the array has any entries before selecting the first one.
 
 ### GET /cvs/:id
 
-**Response 200:**
+The web app checks this endpoint every three seconds while the CV is `pending` or `processing`. Stop polling when it reaches `done` or `failed`, or when the CV has been deleted.
+
+| Status | What the user can see |
+| --- | --- |
+| `pending` | The CV is waiting for a worker. |
+| `processing` | The worker is building the profile. |
+| `done` | The response includes the profile. Check [matches](#matches) separately. |
+| `failed` | Show the message in `error`. |
+
+Only `done` includes a non-null `profile`. Only `failed` includes a non-null `error`. Here’s a completed profile returned with `200`.
 
 ```json
 {
   "id": 12,
   "status": "done",
   "profile": {
-    "skills": ["JavaScript", "PostgreSQL"],
-    "experience": [{ "title": "Junior-ohjelmistokehittäjä", "years": 1 }],
-    "education": ["Tietojenkäsittelytieteen kandidaatti"],
-    "languages": [{ "code": "fi", "level": "native" }],
-    "skill_matches": [{ "raw": "JavaScript", "label": "JavaScript", "score": 1 }]
+    "skills": [
+      "Python",
+      "PostgreSQL"
+    ],
+    "experience": [
+      {
+        "title": "Junior-ohjelmistokehittäjä",
+        "years": 1
+      }
+    ],
+    "education": [
+      "Tietojenkäsittelytieteen kandidaatti"
+    ],
+    "languages": [
+      {
+        "code": "fi",
+        "level": "native"
+      }
+    ],
+    "skill_matches": [
+      {
+        "raw": "Python",
+        "label": "Python",
+        "score": 1
+      }
+    ]
   },
   "error": null,
   "text_length": 1834,
-  "created_at": "2026-11-28T10:15:00.000Z",
-  "updated_at": "2026-11-28T10:15:09.000Z"
+  "created_at": "2026-12-07T10:15:00.000Z",
+  "updated_at": "2026-12-07T10:15:09.000Z"
 }
 ```
 
-| `status` | `profile` | `error` |
-|---|---|---|
-| `pending` | `null` | `null` — waiting for the worker |
-| `processing` | `null` | `null` — the worker is building the profile |
-| `done` | the profile, see `CVProfile` in `matching/cv_schemas.py` | `null` |
-| `failed` | `null` | a short message that can be shown to the user |
-
-Poll while the status is `pending` or `processing` (proposal: every 3 seconds).
-
 ### DELETE /cvs/:id
 
-**204** with no body. The text and the profile are removed from the database, also while the
-worker is still processing the CV.
-
-### Access errors
-
-| Status | `code` | When |
-|---|---|---|
-| 400 | `invalid_parameter` | `id` is not a positive integer |
-| 401 | `unauthorized` | Not logged in, or the session expired |
-| 404 | `not_found` | No CV with this `id`, or it belongs to another user |
+Returns `204` after removing the CV, its profile and its matches. A [late worker result](cv-processing.md#why-a-deleted-cv-stays-deleted) cannot recreate it. An invalid ID returns `400`. A missing CV and a CV owned by someone else both return `404`.
 
 ## Matches
 
-How well a CV fits jobs (#21). The matching worker computes them after the CV profile is done
-(see [cv-processing.md](cv-processing.md#matches-20-21)); the API only reads them. Only active
-jobs are listed.
+Use the same session token as for CVs. The worker calculates matches and the API reads the results. Check `status` before displaying a score.
 
-`status` describes where the matches are:
-
-| `status` | Meaning |
-|---|---|
-| `no_cv` | (`/jobs/:id/match` only) the user has not uploaded a CV |
-| `waiting_for_profile` | the CV is `pending` or `processing` |
-| `profile_failed` | the CV could not be analysed, so there are no matches |
-| `pending` | the profile is done, the matches are being computed |
-| `ready` | the matches are computed; a job may still have no match (no extracted requirements) |
+| Status | What to show |
+| --- | --- |
+| `no_cv` | Invite the user to upload a CV. Only the single-job endpoint returns this state. |
+| `waiting_for_profile` | The worker still needs to finish the profile. |
+| `profile_failed` | The profile could not be built. Show the CV error. |
+| `pending` | The profile is ready and the first matching run is still outstanding. |
+| `ready` | Show available results. A finished run can have zero matches. |
 
 ### GET /cvs/:id/matches
 
-🔒 Query: `page`, `page_size` as for `GET /jobs`. Best score first; jobs without a score last.
+Use this for the ranked list for a **specific CV**. It accepts `page` and `page_size` just like [job search](#get-jobs). The list only includes active jobs, with the highest scores first and unscored jobs last.
 
 ```json
 {
   "status": "ready",
   "data": [
     {
-      "job": { "id": 3, "title": "DevOps Engineer", "company_name": "Arctic Cloud Oy", "location": "Espoo",
-               "remote_type": "hybrid", "employment_type": "full_time", "url": "https://…",
-               "published_at": "2026-12-04T08:00:00+00:00" },
-      "score": 85.5,
+      "job": {
+        "id": 3,
+        "title": "Junior Python Developer",
+        "company_name": "Pohjoistech Oy",
+        "location": "Oulu",
+        "remote_type": "hybrid",
+        "employment_type": "full_time",
+        "url": "https://example.com/jobs/12345",
+        "published_at": "2026-11-09T08:30:00.000Z"
+      },
+      "score": 72,
       "note": null,
       "computed_at": "2026-12-07T10:20:00.000Z"
     }
   ],
-  "pagination": { "page": 1, "page_size": 20, "total": 1, "total_pages": 1 }
+  "pagination": {
+    "page": 1,
+    "page_size": 20,
+    "total": 1,
+    "total_pages": 1
+  }
 }
 ```
 
 ### GET /jobs/:id/match
 
-🔒 The user's **newest** CV against one job, for the job details page.
+Use this for a job details page. It always checks the **newest CV**, even while that CV is processing. If the user selects an older CV in the ranked list, check `cv_id` before comparing scores across pages. A missing job returns `404`.
 
 ```json
 {
@@ -306,34 +275,55 @@ jobs are listed.
   "match": {
     "score": 72,
     "note": null,
-    "must_have": [{ "skill": ["Python"], "status": "matched", "matched_by": "Python", "score": 1 }],
-    "nice_to_have": [{ "skill": ["Java"], "status": "missing", "matched_by": null, "score": 0.45 }],
-    "languages": [{ "code": "en", "requirement": "required", "cv_level": "good" }],
+    "must_have": [
+      {
+        "skill": [
+          "Python"
+        ],
+        "status": "matched",
+        "matched_by": "Python",
+        "score": 1
+      }
+    ],
+    "nice_to_have": [
+      {
+        "skill": [
+          "Docker"
+        ],
+        "status": "missing",
+        "matched_by": null,
+        "score": 0.45
+      }
+    ],
+    "languages": [
+      {
+        "code": "en",
+        "requirement": "required",
+        "cv_level": "good"
+      }
+    ],
     "computed_at": "2026-12-07T10:20:00.000Z"
   }
 }
 ```
 
-`match` is `null` until the match exists. `score` is `null` (with `note`) when the job ad has no
-must-have skills. Skill `status`: `matched`, `partial` or `missing`; a missing **must-have** is
-the important one to show. **404** if the job does not exist.
+A missing result (`match: null`) means there’s no comparison to show. A comparison with `score: null` has no required skills to score against. Show its `note`. A numeric zero is a valid score. For each skill, use `matched`, `partial` or `missing` and distinguish required skills from optional ones.
 
 ## Applications
 
-Saved jobs (#24) and application tracking (#25) are one list: saving a job creates an
-application with status `saved`, and the user moves it on from there. One per user and job,
-addressed by the **job id**.
+Saving a job and tracking an application share one record per user and job. Use the **job ID** in the URL. Saving a job does not send anything to the employer.
 
-| `status` | |
-|---|---|
-| `saved` | saved for later (default) |
-| `applied` | application sent |
-| `interview` | invited to an interview |
-| `offer` | got an offer |
-| `rejected` | rejected |
-| `no_answer` | no answer from the employer |
+### PUT /applications/:job_id
 
-Application object:
+Send an empty request body to save a job. If it’s already saved, the existing record stays as it is. To record that you applied, send a JSON body to the same URL.
+
+```json
+{ "status": "applied", "note": "Sent CV and cover letter" }
+```
+
+You can start with any of `saved`, `applied`, `interview`, `offer`, `rejected` or `no_answer`. Update either field independently. Omitting `note` keeps it. Use `null` or `""` to clear it. The limit is 1,000 characters.
+
+A new record returns `201`. An existing one returns `200`. Both responses include the application. An invalid status or note returns `400 invalid_parameter`. A missing job returns `404`.
 
 ```json
 {
@@ -342,47 +332,32 @@ Application object:
   "note": "Sent CV and cover letter",
   "created_at": "2026-12-07T10:00:00.000Z",
   "updated_at": "2026-12-08T09:30:00.000Z",
-  "job": { "id": 3, "title": "DevOps Engineer", "company_name": "Arctic Cloud Oy",
-           "location": "Espoo", "url": "https://…", "is_active": true }
+  "job": {
+    "id": 3,
+    "title": "Junior Python Developer",
+    "company_name": "Pohjoistech Oy",
+    "location": "Oulu",
+    "url": "https://example.com/jobs/12345",
+    "is_active": true
+  }
 }
 ```
 
 ### GET /applications
 
-🔒 Query: `status` (optional, one of the values above). **200** `{ "data": [ … ] }`, most
-recently changed first. Applications for jobs that are no longer active stay in the list.
+Returns `200` with applications in `data`, most recently updated first. Use `?status=applied` to filter. Jobs stay in this list after they close.
 
 ### GET /applications/:job_id
 
-🔒 **200** the application, or **404** if the job is not saved. Use it to show the saved state on
-the job details page.
-
-### PUT /applications/:job_id
-
-🔒 Body (JSON, all optional): `{ "status": "applied", "note": "…" }`.
-
-- Empty body or no body: save the job (`saved`); saving again changes nothing.
-- `status`: set the status; a new application can start with any status.
-- `note`: at most 1000 characters; `null` or `""` clears it. Leaving `note` out keeps it.
-
-**201** when the application was created, **200** when it was changed; the body is the
-application. **400** `invalid_parameter` for a wrong `status` or `note`; **404** if the job
-does not exist.
+Returns one application with `200`. If the job hasn’t been saved, the API returns `404`. On a job page, that’s the normal state for a new visitor who has signed in.
 
 ### DELETE /applications/:job_id
 
-🔒 **204**, or **404** if the job is not saved.
-
-## Value formats
-
-- `id`, `salary_min`, `salary_max` are JSON numbers.
-- Timestamps are ISO 8601 strings in UTC with milliseconds, e.g. `"2026-11-09T08:30:00.000Z"`.
-- `skills` is always an array, possibly empty. Any other field except `id`, `title`, `url`, `source`, `scraped_at` may be `null`.
-- `content_hash` and `raw_data` are never returned.
+Removes the entry and its note. Returns `204` on success or `404` if the entry doesn’t exist.
 
 ## Errors
 
-Every error except `/health` uses the same body:
+Except for [the health check](#get-health), errors use this format.
 
 ```json
 {
@@ -394,32 +369,25 @@ Every error except `/health` uses the same body:
 }
 ```
 
-| Status | `code` | When |
-|---|---|---|
-| 400 | `invalid_parameter` | A query parameter or `id` is invalid; `details.parameter` names it |
-| 400 | `bad_request` | The request itself is malformed, e.g. broken URL encoding |
-| 400 | `bad_request` / `invalid_parameter` | Body is not a JSON object (endpoints that take JSON) |
-| 401 | `unauthorized` | 🔒 endpoint without a valid session |
-| 401 | `invalid_credentials` | Wrong nickname or password at login |
-| 404 | `not_found` | Unknown job or CV `id`, or unknown route |
-| 409 | `already_exists` | Nickname or email already registered |
-| 413, 415, 422 | see [POST /cvs](#post-cvs) | Rejected CV upload |
-| 503 | `service_unavailable` | The database is down, unreachable or misconfigured |
-| 500 | `internal_error` | Any other error; details are only in the server log |
-
-Error responses and server logs never contain CV text or passwords.
-
-## CORS
-
-Only origins listed in `CORS_ORIGIN` may call the API from a browser. Allowed methods: `GET`,
-`POST`, `PUT`, `DELETE`; allowed request headers: `Content-Type`, `Authorization`.
+| HTTP | Code | What to check |
+| --- | --- | --- |
+| 400 | `bad_request` or `invalid_parameter` | Check URL encoding, IDs, query values and the JSON object. Use `details.parameter` when present. |
+| 401 | `unauthorized` | Check the Bearer token and session expiry. |
+| 401 | `invalid_credentials` | Check the login details or account deletion password. |
+| 404 | `not_found` | Check the route, record ID and current account. |
+| 409 | `already_exists` | Choose a different nickname or email. |
+| 413, 415, 422 | [Upload errors](#post-cvs) | Check file size, PDF contents and extracted text. |
+| 503 | `service_unavailable` | Check the database connection. |
+| 500 | `internal_error` | Check the server logs for the underlying error. |
 
 ## Configuration
 
-Read from environment variables; locally from _.env_ in the repository root (see _.env.example_).
+The API reads the repository’s root `.env` during local development.
 
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `DATABASE_URL` | yes | — | PostgreSQL connection string |
-| `PORT` | no | `3000` | Port the API listens on |
-| `CORS_ORIGIN` | no | `http://localhost:5173` | Comma-separated list of allowed frontend origins |
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Required PostgreSQL connection string. |
+| `PORT` | Defaults to `3000`. |
+| `CORS_ORIGIN` | Comma-separated browser origins. Defaults to `http://localhost:5173`. |
+
+The browser may send `GET`, `POST`, `PUT` and `DELETE` with `Content-Type` and `Authorization` from allowed origins. For the frontend environment file, see [local setup](Common.md#connect-the-web-app).
